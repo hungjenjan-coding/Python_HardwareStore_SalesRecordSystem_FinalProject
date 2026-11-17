@@ -179,3 +179,16 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# ===== 本專案自訂 =====
+
+# SQLite 資料庫：每人在自己電腦上用 init_db.py 產生，不上傳
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# 作業系統與編輯器自動產生的檔案
+.DS_Store
+.vscode/
+.idea/
