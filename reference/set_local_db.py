@@ -104,8 +104,6 @@ for row in cur.fetchall(): # for row in cur: 也可以
 cur.execute("SELECT * FROM order_items")
 for row in cur.fetchall(): # for row in cur: 也可以
     print(row)
-    
-
 cur.execute("SELECT * FROM item_catalog")
 for row in cur.fetchall(): # for row in cur: 也可以
     print(row)
