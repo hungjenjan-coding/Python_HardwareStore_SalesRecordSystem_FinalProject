@@ -1,9 +1,16 @@
 import os
+import sys
 import sqlite3
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+# models.py 目前放在 reference/ 資料夾，先把那裡加進搜尋路徑才 import 得到
+# 之後組長如果把 models.py 移到別的地方，改這一行就好
+sys.path.append(os.path.join(_HERE, "..", "reference"))
+from models import Company, Item, Quote
 
 # 固定放在這個檔案旁邊，不管從哪個資料夾執行都是同一個資料庫
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shop.db")
+DB_PATH = os.path.join(_HERE, "shop.db")
 
 
 def get_connection():
@@ -150,6 +157,113 @@ def add_catalog_item(item_name):
         return "Success"
     except sqlite3.IntegrityError:
         return "IntegrityError"
+    finally:
+        conn.close()
+
+
+# ---------- 查詢 ----------
+
+def get_company(company_id):
+    """
+    用編號查一家公司。
+    輸入: 公司編號字串，如 "2-3"
+    輸出: Company 物件；查不到回傳 None
+    """
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT company_id, name, address, zip_code FROM companies WHERE company_id = ?",
+            (company_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Company(*row)
+    finally:
+        conn.close()
+
+
+def get_all_companies():
+    """
+    列出所有公司（照編號排序）。
+    輸出: Company 物件的 list；沒有資料就是空 list
+    """
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT company_id, name, address, zip_code FROM companies ORDER BY company_id"
+        ).fetchall()
+        return [Company(*row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _get_items(conn, order_id):
+    """內部用：讀出某張單的所有品項，照輸入順序排。"""
+    rows = conn.execute(
+        """SELECT item_name, quantity, unit_price, amount,
+                  outer_diameter, thickness, angle, inner_diameter, teeth,
+                  note, item_id
+           FROM order_items WHERE order_id = ? ORDER BY item_id""",
+        (order_id,)
+    ).fetchall()
+    # 欄位順序跟 Item.__init__ 的參數順序一樣，所以可以直接 *row 展開
+    return [Item(*row) for row in rows]
+
+
+def get_quote(order_id):
+    """
+    用單號查一張銷貨單（含所有品項）。
+    輸入: 單號 (int)
+    輸出: Quote 物件，items 裡是 Item 物件；查不到回傳 None
+    """
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT company_id, order_date, order_id FROM sales_orders WHERE order_id = ?",
+            (order_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        company_id, order_date, order_id = row
+        return Quote(company_id, order_date, _get_items(conn, order_id), order_id)
+    finally:
+        conn.close()
+
+
+def get_quotes_by_company(company_id, start_date=None, end_date=None):
+    """
+    查某家公司的所有銷貨單，可以限定日期範圍（含頭尾）。
+    輸入: 公司編號；start_date / end_date 是 'YYYY-MM-DD'，不給就是不限
+    輸出: Quote 物件的 list，照日期由舊到新；沒有資料就是空 list
+    """
+    sql = "SELECT company_id, order_date, order_id FROM sales_orders WHERE company_id = ?"
+    params = [company_id]
+    # 日期是 'YYYY-MM-DD' 字串，字串比大小剛好等於日期先後
+    if start_date is not None:
+        sql += " AND order_date >= ?"
+        params.append(start_date)
+    if end_date is not None:
+        sql += " AND order_date <= ?"
+        params.append(end_date)
+    sql += " ORDER BY order_date, order_id"
+
+    conn = get_connection()
+    try:
+        rows = conn.execute(sql, params).fetchall()
+        return [Quote(cid, date, _get_items(conn, oid), oid) for cid, date, oid in rows]
+    finally:
+        conn.close()
+
+
+def get_catalog_items():
+    """
+    列出所有常用品名（給下拉選單用，照筆畫/字母排序）。
+    輸出: 品名字串的 list
+    """
+    conn = get_connection()
+    try:
+        rows = conn.execute("SELECT item_name FROM item_catalog ORDER BY item_name").fetchall()
+        return [row[0] for row in rows]
     finally:
         conn.close()
 
