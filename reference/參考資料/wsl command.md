@@ -1,0 +1,28 @@
+- mkdir []
+  - this creates a new directory
+- cd []
+  - move to a directory showed in current directory
+- cd ..
+  - move back one directory
+- python [xxx.py]
+  - runs python
+- python [xxx.py] < [xxx.txt]
+  - use .txt as input
+- rmdir []
+  - removes the named directory (only if it's empty)
+- rm -r []
+  - remove a directory that is not empty (and also - - - remove everything it contains)
+- touch []
+  - creates a new empty file
+- mv [a] [b]
+  - moves a file from [a] to [b], if [b] is not provided, a is deleted
+- cp [a] [b]
+  - cp creates a copy of [a], in [b]
+- rm []
+  - removes the specified file.
+- wc []
+  - This counts the number of whatever is inputted into it.
+  - [-l] lines
+- [a] | [b]
+  - use the output of function [a] as input of fuction [b]
+    lll
