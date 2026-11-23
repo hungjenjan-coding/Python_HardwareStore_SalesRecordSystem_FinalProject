@@ -230,14 +230,13 @@ def get_quote(order_id):
         conn.close()
 
 
-def get_quotes_by_company(company_id, start_date=None, end_date=None):
+def _fetch_quotes(where, params, start_date=None, end_date=None):
     """
-    查某家公司的所有銷貨單，可以限定日期範圍（含頭尾）。
-    輸入: 公司編號；start_date / end_date 是 'YYYY-MM-DD'，不給就是不限
-    輸出: Quote 物件的 list，照日期由舊到新；沒有資料就是空 list
+    內部用：照條件撈出銷貨單，加上日期範圍，照日期由舊到新排好，組成 Quote list。
+    where 是 WHERE 後面的條件字串，params 是對應的值。
     """
-    sql = "SELECT company_id, order_date, order_id FROM sales_orders WHERE company_id = ?"
-    params = [company_id]
+    sql = "SELECT company_id, order_date, order_id FROM sales_orders WHERE " + where
+    params = list(params)
     # 日期是 'YYYY-MM-DD' 字串，字串比大小剛好等於日期先後
     if start_date is not None:
         sql += " AND order_date >= ?"
@@ -255,9 +254,42 @@ def get_quotes_by_company(company_id, start_date=None, end_date=None):
         conn.close()
 
 
+def get_quotes_by_company(company_id, start_date=None, end_date=None):
+    """
+    查某家公司的所有銷貨單，可以限定日期範圍（含頭尾）。
+    輸入: 公司編號；start_date / end_date 是 'YYYY-MM-DD'，不給就是不限
+    輸出: Quote 物件的 list，照日期由舊到新；沒有資料就是空 list
+    """
+    return _fetch_quotes("company_id = ?", [company_id], start_date, end_date)
+
+
+def get_quotes_by_date(start_date=None, end_date=None):
+    """
+    查所有公司在某段期間的銷貨單（含頭尾）。
+    輸入: start_date / end_date 是 'YYYY-MM-DD'，不給就是不限；兩個都不給 = 全部的單
+    輸出: Quote 物件的 list，照日期由舊到新；沒有資料就是空 list
+    """
+    return _fetch_quotes("1 = 1", [], start_date, end_date)
+
+
+def get_quotes_by_item(item_name, start_date=None, end_date=None):
+    """
+    查有賣過某個品名的銷貨單，可以限定日期範圍（含頭尾）。
+    品名只要「包含」輸入的字就算，例如打 "鋸片" 會找到 "HSS 鋸片"。
+    輸入: 品名（部分也可以）；start_date / end_date 是 'YYYY-MM-DD'，不給就是不限
+    輸出: Quote 物件的 list，照日期由舊到新；每張單的 items 是整張單的所有品項，
+          不只符合的那一項（介面要自己挑出來顯示）；沒有資料就是空 list
+    """
+    # % 和 _ 在 LIKE 裡是萬用字元，先跳脫掉，品名裡真的有這兩個字元時才不會亂配
+    escaped = item_name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    where = ("order_id IN (SELECT order_id FROM order_items "
+             "WHERE item_name LIKE ? ESCAPE '\\')")
+    return _fetch_quotes(where, ["%" + escaped + "%"], start_date, end_date)
+
+
 def get_catalog_items():
     """
-    列出所有常用品名（給下拉選單用，照筆畫/字母排序）。
+    列出所有常用品名（給下拉選單用，照字元編碼排序，中文不會照筆畫）。
     輸出: 品名字串的 list
     """
     conn = get_connection()

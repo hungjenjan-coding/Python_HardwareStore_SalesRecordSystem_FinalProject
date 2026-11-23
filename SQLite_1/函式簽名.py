@@ -40,6 +40,7 @@ def add_company(company: Company) -> str:
 def add_quote(quote: Quote) -> str:
     """
     新增一張銷貨單（含 quote.items 裡所有 Item）。
+    單號 order_id 由資料庫自動產生，建 Quote 時不用給（留 None）；就算給了也會被忽略。
     回傳 "Success"，並自動把 quote.order_id 和每個 item.item_id 填上；
     公司編號不存在、或必填欄位是 None 時回傳 "IntegrityError"，整張單都不會寫入
     """
@@ -67,7 +68,11 @@ def get_all_companies() -> list[Company]:
 
 
 def get_quote(order_id: int) -> Optional[Quote]:
-    """用單號查一張銷貨單，items 裡已裝好 Item 物件。查不到回傳 None"""
+    """
+    用單號查一張銷貨單，items 裡已裝好 Item 物件。查不到回傳 None
+    單號是自動產生的，通常從 add_quote 後的 quote.order_id
+    或 get_quotes_by_company 查到的結果拿，不是讓使用者自己編
+    """
     ...
 
 
@@ -77,6 +82,26 @@ def get_quotes_by_company(company_id: str,
     """
     查某家公司的所有銷貨單，照日期由舊到新。
     start_date / end_date 格式 'YYYY-MM-DD'，含頭尾；不給就是不限
+    """
+    ...
+
+
+def get_quotes_by_date(start_date: Optional[str] = None,
+                       end_date: Optional[str] = None) -> list[Quote]:
+    """
+    查所有公司在某段期間的銷貨單，照日期由舊到新。
+    start_date / end_date 格式 'YYYY-MM-DD'，含頭尾；兩個都不給 = 全部的單
+    """
+    ...
+
+
+def get_quotes_by_item(item_name: str,
+                       start_date: Optional[str] = None,
+                       end_date: Optional[str] = None) -> list[Quote]:
+    """
+    查有賣過某個品名的銷貨單，照日期由舊到新，可限定日期範圍（含頭尾）。
+    品名只要「包含」輸入的字就算：打 "鋸片" 會找到 "HSS 鋸片"、"鎢鋼鋸片"；英文不分大小寫。
+    注意：每張單的 items 是整張單的所有品項，不只符合的那一項，介面要自己挑出來顯示
     """
     ...
 
@@ -97,3 +122,5 @@ def get_catalog_items() -> list[str]:
 #
 # get_quote(q.order_id).items[0].amount                     # -> 50
 # get_quotes_by_company("2-3", "2026-11-01", "2026-11-30")  # -> [Quote, ...]
+# get_quotes_by_date("2026-11-01", "2026-11-30")            # -> 這個月所有公司的單
+# get_quotes_by_item("鋸片")                                # -> 所有賣過鋸片的單
