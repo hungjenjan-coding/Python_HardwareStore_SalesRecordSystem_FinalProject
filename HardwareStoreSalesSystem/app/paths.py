@@ -31,3 +31,54 @@ def ui_path(filename):
     輸出: 絕對路徑字串
     """
     return os.path.join(UI_DIR, filename)
+
+
+# ============================================================
+# 給組員：自己的程式放進 app/ 之後，要怎麼改才能整合、才跑得起來
+# ============================================================
+#
+# 1. 檔案放哪裡
+#    資料庫函式   -> app/database.py
+#    class        -> app/models.py（Company / Item / Quote，已經在了）
+#    視窗         -> app/ui/ 底下，每個視窗一組 xxx.py + xxx.ui
+#    列印         -> app/printing/ 底下
+#    圖片、icon   -> assets/
+#    新增子資料夾時，裡面一定要放一個空的 __init__.py，不然 import 不到。
+#    資料夾和檔名用英文，不要有空格或 -，也不要跟內建套件同名（例如 sqlite3.py）。
+#
+# 2. import 一律從 app. 開頭，並且刪掉所有 sys.path.append / sys.path.insert
+#      舊：sys.path.append(os.path.join(_HERE, "..", "reference"))
+#          from models import Company, Item, Quote
+#      新：from app.models import Company, Item, Quote
+#      別的檔案也一樣：from app.database import add_company
+#                      from app.ui.main_window import MainWindow
+#
+# 3. 路徑一律從 paths.py 拿，不要自己寫 "shop.db"、".\\icon.ico" 這種相對路徑
+#    （相對路徑會看「在哪個資料夾執行」，換個地方執行就找不到檔案）
+#      舊：DB_PATH = os.path.join(_HERE, "shop.db")
+#      新：from app.paths import DB_PATH
+#
+#      舊：UIPATH = ".\\practice.ui"
+#          uic.loadUi(UIPATH, self)
+#      新：from app.paths import ui_path
+#          uic.loadUi(ui_path("main_window.ui"), self)
+#
+#      舊：ICONPATH = ".\\icon.ico"
+#      新：from app.paths import asset_path
+#          QIcon(asset_path("icon.ico"))
+#
+# 4. 不要在檔案最外層放會直接執行的東西
+#    QApplication 只在 main.py 建立一次，視窗檔裡只定義 class，不要自己建 QApplication、
+#    不要在最外層 init_db() 或 print()。測試用的程式請包在 if __name__ == "__main__": 裡，
+#    這樣被別的檔案 import 時不會自動跑。
+#
+# 5. 單獨測試自己的檔案，改成在最外層資料夾（main.py 旁邊）用 -m 的方式執行
+#      對：python -m app.database
+#      錯：cd app 再 python database.py
+#    因為 from app.models ... 要從最外層才找得到 app，從 app 資料夾裡面執行會報
+#    ModuleNotFoundError。
+#
+# 6. import 的方向不要繞圈：ui -> database -> models
+#    database.py 不要 import 任何 app.ui 的東西，不然會互相 import、當掉。
+#
+# 7. 整合後的最終測試：在最外層資料夾執行 python main.py，視窗能開、能存資料才算完成。
