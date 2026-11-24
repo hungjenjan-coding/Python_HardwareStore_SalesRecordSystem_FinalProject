@@ -5,7 +5,8 @@ def update_company(company):
     修改一家公司的資料（名稱、地址、郵遞區號）。
     編號 company_id 不能改，因為銷貨單都是用它指向公司。
     輸入: Company 物件（company_id 用來找人，其他欄位是新的值）
-    輸出: "Success"；編號不存在回傳 "NotFound"；name 是 None 等違反限制回傳 "IntegrityError"
+    輸出: "Success"；編號不存在回傳 "NotFound"；
+           name 是 None 等違反限制回傳 "IntegrityError"
     """
     conn = get_connection()
     try:
@@ -17,7 +18,8 @@ def update_company(company):
         # UPDATE 找不到人不會報錯，只會 rowcount = 0，要自己判斷
         if cur.rowcount == 0:
             return "NotFound"
-        return "Success"
+        else:
+            return "Success"
     except sqlite3.IntegrityError:
         conn.rollback()
         return "IntegrityError"
