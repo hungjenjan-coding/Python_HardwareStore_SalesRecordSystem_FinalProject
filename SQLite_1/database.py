@@ -1,5 +1,26 @@
-# 注意：這是舊版。正式版已經和 SQLite_2/d.py 合併成 HardwareStoreSalesSystem/app/database.py，
-# 之後要改資料庫函式請改那一份，這個檔案只留著當紀錄。
+"""
+資料庫層：所有跟 SQLite 講話的函式都在這裡，外面的人只要呼叫函式，不用寫 SQL。
+
+包含 SQLite_1（建表、新增、查詢）和 SQLite_2/d.py（修改、刪除）的函式，
+之後整合進 HardwareStoreSalesSystem/app/database.py 時，只要改最上面兩個 import（見下方說明）。
+函式清單和用法見 SQLite_1/函式簽名.py。
+
+回傳值的約定（全部函式一致）：
+    寫入類（新增 / 修改 / 刪除）回傳字串：
+        "Success"         成功
+        "IntegrityError"  違反資料庫限制（編號重複、必填欄位是 None、外鍵擋住…）
+        "NotFound"        要修改 / 刪除的東西不存在
+    查詢類：單筆查不到回傳 None，多筆查不到回傳空 list
+
+單獨測試：在 SQLite_1/ 資料夾執行
+    python database.py                       建表
+    python -m unittest test_database -v      跑測試
+
+整合進 app/ 時要改的地方（組長在 app/paths.py 寫的規則）：
+    1. 刪掉下面 sys.path.append 那行，改成  from app.models import Company, Item, Quote
+    2. 刪掉自己的 DB_PATH，改成  from app.paths import DB_PATH
+    3. test_database.py 裡的 import 也改成 app.database / app.models
+"""
 
 import os
 import sys
@@ -8,12 +29,12 @@ import sqlite3
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 # models.py 目前放在 reference/ 資料夾，先把那裡加進搜尋路徑才 import 得到
-# 之後組長如果把 models.py 移到別的地方，改這一行就好
 sys.path.append(os.path.join(_HERE, "..", "reference"))
 from models import Company, Item, Quote
 
 # 固定放在這個檔案旁邊，不管從哪個資料夾執行都是同一個資料庫
 DB_PATH = os.path.join(_HERE, "shop.db")
+
 
 # 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
 # 「銑」音同「顯」，但店裡都念「洗」
@@ -23,12 +44,17 @@ DEFAULT_CATALOG_ITEMS = (
 )
 
 
+# ============================================================
+# 連線 / 建表
+# ============================================================
+
 def get_connection():
     """
-    開啟資料庫連線。
+    開啟資料庫連線（已開啟外鍵檢查）。
     輸出: sqlite3 連線物件，用完要記得 close()
     """
     conn = sqlite3.connect(DB_PATH)
+    # SQLite 預設不檢查外鍵，每個連線都要自己打開
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
@@ -70,7 +96,7 @@ def _create_tables(conn):
         )
     """)
 
-    # 單裡的每一個品項；item_name 為 '稅' 的那一列代表這張單的稅額
+    # 單裡的每一個品項；品名含「稅」的那一列代表這張單的稅額
     conn.execute("""
         CREATE TABLE IF NOT EXISTS order_items (
             item_id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,6 +107,7 @@ def _create_tables(conn):
             angle          REAL,     -- 角度
             inner_diameter REAL,     -- 內徑
             teeth          INTEGER,  -- 齒數
+            -- 數量、金額都是整數（台幣不會有小數）
             quantity       INTEGER NOT NULL DEFAULT 1,
             unit_price     INTEGER NOT NULL,
             amount         INTEGER NOT NULL,
@@ -110,11 +137,16 @@ def _fill_default_catalog(conn):
             [(name,) for name in DEFAULT_CATALOG_ITEMS]
         )
 
+
+# ============================================================
+# 公司
+# ============================================================
+
 def add_company(company):
     """
     新增一家公司。
     輸入: Company 物件
-    輸出: 成功回傳 "Success"；編號已經存在、或編號/名稱是 None 回傳 "IntegrityError"
+    輸出: "Success"；編號已經存在、或編號/名稱是 None 回傳 "IntegrityError"
           （兩種都是 IntegrityError 分不出來，UI 送出前最好先檢查名稱有沒有填）
     """
     conn = get_connection()
@@ -131,74 +163,9 @@ def add_company(company):
         conn.close()
 
 
-def add_quote(quote):
-    """
-    新增一張銷貨單（含裡面所有品項）。
-    輸入: Quote 物件，items 裡放 Item 物件
-    輸出: 成功回傳 "Success"，並把 quote.order_id 和每個 item.item_id 補上；
-          公司編號不存在、或必填欄位是 None 時回傳 "IntegrityError"，整張單都不會寫入
-    """
-    conn = get_connection()
-    try:
-        cur = conn.execute(
-            "INSERT INTO sales_orders (company_id, order_date) VALUES (?, ?)",
-            (quote.company_id, quote.order_date)
-        )
-        order_id = cur.lastrowid
-
-        item_ids = []
-        for item in quote.items:
-            cur = conn.execute(
-                """INSERT INTO order_items
-                   (order_id, item_name, outer_diameter, thickness, angle,
-                    inner_diameter, teeth, quantity, unit_price, amount, note)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (order_id, item.item_name, item.outer_diameter, item.thickness,
-                 item.angle, item.inner_diameter, item.teeth, item.quantity,
-                 item.unit_price, item.amount, item.note)
-            )
-            item_ids.append(cur.lastrowid)
-
-        # 全部寫完才 commit，中途出錯就整張單都不寫
-        conn.commit()
-
-        # 確定成功之後才把 id 填回物件，失敗時物件維持原樣
-        quote.order_id = order_id
-        for item, item_id in zip(quote.items, item_ids):
-            item.item_id = item_id
-        return "Success"
-    except sqlite3.IntegrityError:
-        conn.rollback()
-        return "IntegrityError"
-    finally:
-        conn.close()
-
-
-def add_catalog_item(item_name):
-    """
-    新增一個常用品名（給下拉選單用）。
-    輸入: 品名字串，如 "HSS 鋸片"
-    輸出: 成功回傳 "Success"；品名已經存在回傳 "IntegrityError"
-    """
-    conn = get_connection()
-    try:
-        conn.execute(
-            "INSERT INTO item_catalog (item_name) VALUES (?)",
-            (item_name,)   # 逗號不能少，不然會被當成一個一個字元
-        )
-        conn.commit()
-        return "Success"
-    except sqlite3.IntegrityError:
-        return "IntegrityError"
-    finally:
-        conn.close()
-
-
-# ---------- 查詢 ----------
-
 def get_company(company_id):
     """
-    用編號查一家公司。
+    用編號查一家公司（給「打公司編號 → 顯示公司名稱」用）。
     輸入: 公司編號字串，如 "2-3"
     輸出: Company 物件；查不到回傳 None
     """
@@ -219,6 +186,7 @@ def get_all_companies():
     """
     列出所有公司（照編號排序）。
     輸出: Company 物件的 list；沒有資料就是空 list
+    注意: 編號是文字，"10-1" 會排在 "2-3" 前面（照字元比）
     """
     conn = get_connection()
     try:
@@ -228,6 +196,208 @@ def get_all_companies():
         return [Company(*row) for row in rows]
     finally:
         conn.close()
+
+
+def get_companies_with_quotes(start_date=None, end_date=None):
+    """
+    列出在某段期間有銷貨單的公司（給「一次印這個月所有請款單 / 信封」用）。
+    輸入: start_date / end_date 是 'YYYY-MM-DD'（含頭尾），不給就是不限
+    輸出: Company 物件的 list，照編號排序；沒有就是空 list
+    """
+    sql = ("SELECT company_id, name, address, zip_code FROM companies "
+           "WHERE company_id IN (SELECT company_id FROM sales_orders WHERE 1 = 1")
+    params = []
+    if start_date is not None:
+        sql += " AND order_date >= ?"
+        params.append(start_date)
+    if end_date is not None:
+        sql += " AND order_date <= ?"
+        params.append(end_date)
+    sql += ") ORDER BY company_id"
+
+    conn = get_connection()
+    try:
+        return [Company(*row) for row in conn.execute(sql, params).fetchall()]
+    finally:
+        conn.close()
+
+
+def update_company(company):
+    """
+    修改一家公司的資料（名稱、地址、郵遞區號）。
+    編號 company_id 不能改，因為銷貨單都是用它指向公司。
+    輸入: Company 物件（company_id 用來找人，其他欄位是新的值）
+    輸出: "Success"；編號不存在回傳 "NotFound"；
+          name 是 None 等違反限制回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            "UPDATE companies SET name = ?, address = ?, zip_code = ? WHERE company_id = ?",
+            (company.name, company.address, company.zip_code, company.company_id)
+        )
+        conn.commit()
+        # UPDATE 找不到人不會報錯，只會 rowcount = 0，要自己判斷
+        if cur.rowcount == 0:
+            return "NotFound"
+        return "Success"
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def delete_company(company_id):
+    """
+    刪除一家公司。
+    已經有銷貨單的公司不能刪（外鍵會擋），避免會計資料憑空消失。
+    輸入: 公司編號字串
+    輸出: "Success"；編號不存在回傳 "NotFound"；
+          這家公司底下還有銷貨單回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM companies WHERE company_id = ?", (company_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            return "NotFound"
+        return "Success"
+    except sqlite3.IntegrityError:
+        # PRAGMA foreign_keys = ON 的效果：還有單子指著這家公司就會進到這裡
+        conn.rollback()
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+# ============================================================
+# 銷貨單
+# ============================================================
+
+def add_quote(quote):
+    """
+    新增一張銷貨單（含裡面所有品項）。
+    單號 order_id 由資料庫自動產生，建 Quote 時不用給（留 None）；就算給了也會被忽略。
+    輸入: Quote 物件，items 裡放 Item 物件
+    輸出: "Success"，並把 quote.order_id 和每個 item.item_id 補上；
+          公司編號不存在、或必填欄位是 None 時回傳 "IntegrityError"，整張單都不會寫入
+    """
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            "INSERT INTO sales_orders (company_id, order_date) VALUES (?, ?)",
+            (quote.company_id, quote.order_date)
+        )
+        order_id = cur.lastrowid
+        item_ids = _insert_items(conn, order_id, quote.items)
+
+        # 全部寫完才 commit，中途出錯就整張單都不寫
+        conn.commit()
+
+        # 確定成功之後才把 id 填回物件，失敗時物件維持原樣
+        quote.order_id = order_id
+        for item, item_id in zip(quote.items, item_ids):
+            item.item_id = item_id
+        return "Success"
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def update_quote(quote):
+    """
+    修改一張已存在的銷貨單（公司、日期、所有品項）。
+    做法：更新單頭 → 刪掉舊品項 → 重新寫入新品項。
+    這樣品項變多、變少、順序改變都不用逐項比對。
+    輸入: Quote 物件，quote.order_id 必須是已存在的單號
+    輸出: "Success"，並把每個 item.item_id 換成新的；
+          order_id 是 None 或單號不存在回傳 "NotFound"；
+          公司編號不存在、必填欄位是 None 回傳 "IntegrityError"
+          （失敗時整張單維持修改前的樣子）
+    """
+    # 還沒存過的單沒有單號，沒東西可以改
+    if quote.order_id is None:
+        return "NotFound"
+
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            "UPDATE sales_orders SET company_id = ?, order_date = ? WHERE order_id = ?",
+            (quote.company_id, quote.order_date, quote.order_id)
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            return "NotFound"
+
+        conn.execute("DELETE FROM order_items WHERE order_id = ?", (quote.order_id,))
+        item_ids = _insert_items(conn, quote.order_id, quote.items)
+
+        # 全部成功才 commit，中途出錯就整個還原
+        conn.commit()
+
+        # 確定成功之後才更新物件上的 item_id（舊的 id 已經作廢）
+        for item, item_id in zip(quote.items, item_ids):
+            item.item_id = item_id
+        return "Success"
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def delete_quote(order_id):
+    """
+    刪除一張銷貨單（連同裡面所有品項）。
+    輸入: 單號 (int)
+    輸出: "Success"；單號不存在回傳 "NotFound"
+    """
+    conn = get_connection()
+    try:
+        # 順序很重要：先刪子表（品項），再刪父表（單頭），不然外鍵會擋
+        conn.execute("DELETE FROM order_items WHERE order_id = ?", (order_id,))
+        cur = conn.execute("DELETE FROM sales_orders WHERE order_id = ?", (order_id,))
+        # 兩個 DELETE 在同一個交易裡，最後才一起 commit
+        conn.commit()
+        if cur.rowcount == 0:
+            return "NotFound"
+        return "Success"
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def _insert_items(conn, order_id, items):
+    """
+    內部用：把一串 Item 寫進 order_items，不 commit（由呼叫的函式決定何時 commit）。
+    輸出: 每個品項新產生的 item_id 組成的 list，順序跟 items 一樣
+    """
+    item_ids = []
+    for item in items:
+        cur = conn.execute(
+            """INSERT INTO order_items
+               (order_id, item_name, outer_diameter, thickness, angle,
+                inner_diameter, teeth, quantity, unit_price, amount, note)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (order_id, item.item_name, item.outer_diameter, item.thickness,
+             item.angle, item.inner_diameter, item.teeth, item.quantity,
+             item.unit_price, item.amount, item.note)
+        )
+        item_ids.append(cur.lastrowid)
+    return item_ids
+
+
+# ---------- 查詢銷貨單 ----------
+
+# 查銷貨單時要拿的欄位；公司名稱用子查詢順便帶出來，
+# 不用 JOIN 是因為 _fetch_quotes 的 where 條件直接寫 company_id，JOIN 之後會不知道是哪張表的
+_QUOTE_COLUMNS = ("company_id, order_date, order_id, "
+                  "(SELECT name FROM companies WHERE companies.company_id = sales_orders.company_id)")
 
 
 def _get_items(conn, order_id):
@@ -244,17 +414,11 @@ def _get_items(conn, order_id):
     return [Item(*row) for row in rows]
 
 
-# 查銷貨單時要拿的欄位；公司名稱用子查詢順便帶出來，
-# 不用 JOIN 是因為 _fetch_quotes 的 where 條件直接寫 company_id，JOIN 之後會不知道是哪張表的
-_QUOTE_COLUMNS = ("company_id, order_date, order_id, "
-                  "(SELECT name FROM companies WHERE companies.company_id = sales_orders.company_id)")
-
-
 def _build_quote(conn, row):
     """內部用：把 _QUOTE_COLUMNS 查出來的一列加上品項，組成 Quote 物件（含公司名稱）。"""
     company_id, order_date, order_id, company_name = row
     quote = Quote(company_id, order_date, _get_items(conn, order_id), order_id)
-    # 用設定屬性的方式補公司名稱，舊版 reference/models.py 的 Quote 沒有 company_name 參數也能用
+    # 用設定屬性的方式補公司名稱，reference/models.py 舊版的 Quote 沒有 company_name 參數也能用
     quote.company_name = company_name
     return quote
 
@@ -281,11 +445,11 @@ def get_quote(order_id):
 def _fetch_quotes(where, params, start_date=None, end_date=None):
     """
     內部用：照條件撈出銷貨單，加上日期範圍，照日期由舊到新排好，組成 Quote list。
-    where 是 WHERE 後面的條件字串，params 是對應的值。
+    where 是 WHERE 後面的條件字串（只能是程式裡寫死的字串），params 是對應的值。
     """
     sql = "SELECT " + _QUOTE_COLUMNS + " FROM sales_orders WHERE " + where
     params = list(params)
-    # 日期是 'YYYY-MM-DD' 字串，字串比大小剛好等於日期先後
+    # 日期是 'YYYY-MM-DD' 字串，月日有補 0，字串比大小剛好等於日期先後
     if start_date is not None:
         sql += " AND order_date >= ?"
         params.append(start_date)
@@ -323,7 +487,7 @@ def get_quotes_by_date(start_date=None, end_date=None):
 def get_quotes_by_item(item_name, start_date=None, end_date=None):
     """
     查有賣過某個品名的銷貨單，可以限定日期範圍（含頭尾）。
-    品名只要「包含」輸入的字就算，例如打 "鋸片" 會找到 "HSS 鋸片"。
+    品名只要「包含」輸入的字就算，例如打 "鋸片" 會找到 "高速鋼鋸片"。
     輸入: 品名（部分也可以）；start_date / end_date 是 'YYYY-MM-DD'，不給就是不限
     輸出: Quote 物件的 list，照日期由舊到新；每張單的 items 是整張單的所有品項，
           不只符合的那一項（介面要自己挑出來顯示）；沒有資料就是空 list
@@ -333,6 +497,47 @@ def get_quotes_by_item(item_name, start_date=None, end_date=None):
     where = ("order_id IN (SELECT order_id FROM order_items "
              "WHERE item_name LIKE ? ESCAPE '\\')")
     return _fetch_quotes(where, ["%" + escaped + "%"], start_date, end_date)
+
+
+# ============================================================
+# 常用品名（下拉選單）
+# ============================================================
+
+def add_catalog_item(item_name):
+    """
+    新增一個常用品名（給下拉選單用）。
+    輸入: 品名字串，如 "高速鋼鋸片"
+    輸出: "Success"；品名已經存在或是 None 回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO item_catalog (item_name) VALUES (?)",
+            (item_name,)   # 逗號不能少，不然會被當成一個一個字元
+        )
+        conn.commit()
+        return "Success"
+    except sqlite3.IntegrityError:
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def delete_catalog_item(item_name):
+    """
+    從常用品名清單拿掉一個品名。只影響下拉選單，已經存在銷貨單裡的品項不會被改。
+    輸入: 品名字串
+    輸出: "Success"；清單裡本來就沒有回傳 "NotFound"
+    """
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM item_catalog WHERE item_name = ?", (item_name,))
+        conn.commit()
+        if cur.rowcount == 0:
+            return "NotFound"
+        return "Success"
+    finally:
+        conn.close()
 
 
 def get_catalog_items():
@@ -349,9 +554,5 @@ def get_catalog_items():
 
 
 if __name__ == "__main__":
-    conn = get_connection()
-    print("連線成功", conn)
-    conn.close()
-
     init_db()
-    print("建表完成")
+    print("建表完成：", DB_PATH)

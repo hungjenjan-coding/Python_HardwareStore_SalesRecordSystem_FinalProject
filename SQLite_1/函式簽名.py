@@ -1,11 +1,12 @@
 """
-HardwareStoreSalesSystem/app/database.py 的函式簽名（給組員查用，只有介面、沒有實作）
-（app/database.py 是 SQLite_1/database.py + SQLite_2/d.py 合併後的正式版本）
+SQLite_1/database.py 的函式簽名（給組員查用，只有介面、沒有實作）
+（包含 SQLite_2/d.py 的修改/刪除函式，之後整合成 app/database.py 時函式不變）
 
-真正要呼叫時請 import app.database，不要 import 這個檔案：
-    from app.database import init_db, add_company, get_quote, ...
+真正要呼叫時請 import database.py，不要 import 這個檔案：
+    from database import init_db, add_company, get_quote, ...
+    （整合進 app/ 之後改成 from app.database import ...）
 
-傳進傳出的物件（Company / Item / Quote）定義在 app/models.py。
+傳進傳出的物件（Company / Item / Quote）定義在 reference/models.py（之後是 app/models.py）。
 寫入類函式（新增/修改/刪除）統一回傳字串：
     "Success"         成功
     "IntegrityError"  違反限制（編號重複、必填欄位是 None、外鍵擋住…）
@@ -17,7 +18,7 @@ HardwareStoreSalesSystem/app/database.py 的函式簽名（給組員查用，只
 import sqlite3
 from typing import Optional
 
-from app.models import Company, Item, Quote
+from models import Company, Item, Quote  # reference/models.py
 
 
 # ---------- 連線 / 建表 ----------
@@ -192,4 +193,4 @@ def get_catalog_items() -> list[str]:
 # delete_quote(q.order_id)  # -> "Success"
 # delete_company("2-3")   # -> "Success"（還有單的話是 "IntegrityError"）
 #
-# 測試：在 HardwareStoreSalesSystem/ 執行  python -m unittest tests.test_database -v
+# 測試：在 SQLite_1/ 執行  python -m unittest test_database -v

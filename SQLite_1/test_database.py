@@ -1,8 +1,8 @@
 """
-app/database.py 的測試。
+SQLite_1/database.py 的測試。
 
-執行方式：在 HardwareStoreSalesSystem/（main.py 旁邊）執行
-    python -m unittest tests.test_database -v
+執行方式：在 SQLite_1/ 資料夾執行
+    python -m unittest test_database -v
 
 每個測試都用暫存資料夾裡的新資料庫，不會動到真正的 shop.db。
 """
@@ -11,8 +11,9 @@ import os
 import tempfile
 import unittest
 
-import app.database as db
-from app.models import Company, Item, Quote
+import database as db
+# database.py 已經把 reference/ 加進搜尋路徑，所以要先 import 它再 import models
+from models import Company, Item, Quote
 
 
 class DatabaseTestCase(unittest.TestCase):
