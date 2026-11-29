@@ -5,6 +5,31 @@ SQLite_1/database.py 的測試。
     python -m unittest test_database -v
 
 每個測試都用暫存資料夾裡的新資料庫，不會動到真正的 shop.db。
+
+驗證的內容：
+  建表（TestInit）
+    - 第一次建表會放入 9 個預設常用品名
+    - 再跑一次 init_db，已經刪掉的預設品名不會又跑回來
+  公司（TestCompany）
+    - 新增後查得到，資料內容正確；查不存在的編號回傳 None
+    - 編號重複、名稱是 None 都回傳 "IntegrityError"
+    - get_all_companies 照編號（文字）排序
+    - 修改成功；改不存在的編號 "NotFound"；名稱改成 None "IntegrityError"
+    - 刪除成功；刪第二次 "NotFound"
+    - 還有銷貨單的公司不能刪，公司資料還在
+    - get_companies_with_quotes 只列出該期間有單的公司
+  銷貨單（TestQuote）
+    - 新增後會補上 order_id 和每個 item_id
+    - 公司不存在、或任一品項缺必填欄位時，整張單都不會寫入
+    - 存進去再讀出來，表頭、公司名稱、每個欄位（含 None 和空備註）都一樣
+    - 修改日期和品項成功；改失敗時原本的單完全不變
+    - 改沒有單號 / 不存在的單 "NotFound"
+    - 刪除成功、品項一起刪；刪第二次 "NotFound"
+    - 依公司、依日期查詢有包含頭尾日期，結果照日期排序
+    - 依品名查詢可以部分符合，% 等特殊字元不會亂配，回傳整張單（含稅那列）
+  常用品名（TestCatalog）
+    - 新增、重複新增 "IntegrityError"、刪除、刪不存在的 "NotFound"
+    - 從清單刪掉品名，不影響已經存在單裡的品項
 """
 
 import os
