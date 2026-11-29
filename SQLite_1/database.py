@@ -12,6 +12,13 @@ from models import Company, Item, Quote
 # 固定放在這個檔案旁邊，不管從哪個資料夾執行都是同一個資料庫
 DB_PATH = os.path.join(_HERE, "shop.db")
 
+# 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
+# 「銑」音同「顯」，但店裡都念「洗」
+DEFAULT_CATALOG_ITEMS = (
+    "高速鋼鋸片", "鎢鋼鋸片", "鋼丸鋸", "立銑刀", "丸刀",
+    "焊刃側銑刀", "磨利", "運費", "稅金",
+)
+
 
 def get_connection():
     """
@@ -26,9 +33,19 @@ def get_connection():
 def init_db():
     """
     建立專案需要的 4 張表。表已經存在就跳過，所以重複執行也沒關係。
+    品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
     conn = get_connection()
+    try:
+        _create_tables(conn)
+        _fill_default_catalog(conn)
+        conn.commit()
+    finally:
+        conn.close()
 
+
+def _create_tables(conn):
+    """init_db 用的：實際下 CREATE TABLE。拆出來是為了讓 init_db 能用 try/finally 確保連線關閉。"""
     # company_id 是舅舅自己給的編號（如 "2-3"）
     # 加 NOT NULL 是因為 SQLite 的非整數主鍵預設允許空值
     conn.execute("""
@@ -75,19 +92,27 @@ def init_db():
             item_name TEXT PRIMARY KEY NOT NULL
         )
     """)
-    ####
-    # 銑音同顯，但店裡都念洗
-    # 常用品名：高速鋼鋸片、鎢鋼鋸片、鋼丸鋸、立銑刀、丸刀、焊刃側銑刀、磨利、運費、稅金
-    #
-    ####
 
-    conn.close()
+
+def _fill_default_catalog(conn):
+    """
+    init_db 用的：品名清單是空的才放入預設品名。
+    只在空的時候放，是因為 init_db 每次開程式都會跑，
+    不這樣判斷的話，舅舅之後從清單拿掉的品名下次開程式又會跑回來。
+    """
+    count = conn.execute("SELECT COUNT(*) FROM item_catalog").fetchone()[0]
+    if count == 0:
+        conn.executemany(
+            "INSERT INTO item_catalog (item_name) VALUES (?)",
+            [(name,) for name in DEFAULT_CATALOG_ITEMS]
+        )
 
 def add_company(company):
     """
     新增一家公司。
     輸入: Company 物件
-    輸出: 成功回傳 "Success"；編號已經存在回傳 "IntegrityError"
+    輸出: 成功回傳 "Success"；編號已經存在、或編號/名稱是 None 回傳 "IntegrityError"
+          （兩種都是 IntegrityError 分不出來，UI 送出前最好先檢查名稱有沒有填）
     """
     conn = get_connection()
     try:
@@ -207,30 +232,45 @@ def _get_items(conn, order_id):
     rows = conn.execute(
         """SELECT item_name, quantity, unit_price, amount,
                   outer_diameter, thickness, angle, inner_diameter, teeth,
-                  note, item_id
+                  COALESCE(note, ''), item_id
            FROM order_items WHERE order_id = ? ORDER BY item_id""",
         (order_id,)
     ).fetchall()
     # 欄位順序跟 Item.__init__ 的參數順序一樣，所以可以直接 *row 展開
+    # note 沒填時資料庫是 NULL，用 COALESCE 換成 ""，跟 Item 的預設值一致
     return [Item(*row) for row in rows]
+
+
+# 查銷貨單時要拿的欄位；公司名稱用子查詢順便帶出來，
+# 不用 JOIN 是因為 _fetch_quotes 的 where 條件直接寫 company_id，JOIN 之後會不知道是哪張表的
+_QUOTE_COLUMNS = ("company_id, order_date, order_id, "
+                  "(SELECT name FROM companies WHERE companies.company_id = sales_orders.company_id)")
+
+
+def _build_quote(conn, row):
+    """內部用：把 _QUOTE_COLUMNS 查出來的一列加上品項，組成 Quote 物件（含公司名稱）。"""
+    company_id, order_date, order_id, company_name = row
+    quote = Quote(company_id, order_date, _get_items(conn, order_id), order_id)
+    # 用設定屬性的方式補公司名稱，舊版 reference/models.py 的 Quote 沒有 company_name 參數也能用
+    quote.company_name = company_name
+    return quote
 
 
 def get_quote(order_id):
     """
     用單號查一張銷貨單（含所有品項）。
     輸入: 單號 (int)
-    輸出: Quote 物件，items 裡是 Item 物件；查不到回傳 None
+    輸出: Quote 物件，items 裡是 Item 物件，company_name 會帶好公司名稱；查不到回傳 None
     """
     conn = get_connection()
     try:
         row = conn.execute(
-            "SELECT company_id, order_date, order_id FROM sales_orders WHERE order_id = ?",
+            "SELECT " + _QUOTE_COLUMNS + " FROM sales_orders WHERE order_id = ?",
             (order_id,)
         ).fetchone()
         if row is None:
             return None
-        company_id, order_date, order_id = row
-        return Quote(company_id, order_date, _get_items(conn, order_id), order_id)
+        return _build_quote(conn, row)
     finally:
         conn.close()
 
@@ -240,7 +280,7 @@ def _fetch_quotes(where, params, start_date=None, end_date=None):
     內部用：照條件撈出銷貨單，加上日期範圍，照日期由舊到新排好，組成 Quote list。
     where 是 WHERE 後面的條件字串，params 是對應的值。
     """
-    sql = "SELECT company_id, order_date, order_id FROM sales_orders WHERE " + where
+    sql = "SELECT " + _QUOTE_COLUMNS + " FROM sales_orders WHERE " + where
     params = list(params)
     # 日期是 'YYYY-MM-DD' 字串，字串比大小剛好等於日期先後
     if start_date is not None:
@@ -254,7 +294,7 @@ def _fetch_quotes(where, params, start_date=None, end_date=None):
     conn = get_connection()
     try:
         rows = conn.execute(sql, params).fetchall()
-        return [Quote(cid, date, _get_items(conn, oid), oid) for cid, date, oid in rows]
+        return [_build_quote(conn, row) for row in rows]
     finally:
         conn.close()
 
