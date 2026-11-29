@@ -75,6 +75,11 @@ def init_db():
             item_name TEXT PRIMARY KEY NOT NULL
         )
     """)
+    ####
+    # 銑音同顯，但店裡都念洗
+    # 常用品名：高速鋼鋸片、鎢鋼鋸片、鋼丸鋸、立銑刀、丸刀、焊刃側銑刀、磨利、運費、稅金
+    #
+    ####
 
     conn.close()
 
