@@ -1,3 +1,6 @@
+# 注意：這是舊版。正式版已經和 SQLite_2/d.py 合併成 HardwareStoreSalesSystem/app/database.py，
+# 之後要改資料庫函式請改那一份，這個檔案只留著當紀錄。
+
 import os
 import sys
 import sqlite3

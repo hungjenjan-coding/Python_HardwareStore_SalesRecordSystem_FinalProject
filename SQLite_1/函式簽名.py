@@ -1,11 +1,15 @@
 """
-SQLite_1/database.py 的函式簽名（給組員查用，只有介面、沒有實作）
+HardwareStoreSalesSystem/app/database.py 的函式簽名（給組員查用，只有介面、沒有實作）
+（app/database.py 是 SQLite_1/database.py + SQLite_2/d.py 合併後的正式版本）
 
-真正要呼叫時請 import database.py，不要 import 這個檔案：
-    from database import init_db, add_company, get_quote, ...
+真正要呼叫時請 import app.database，不要 import 這個檔案：
+    from app.database import init_db, add_company, get_quote, ...
 
-傳進傳出的物件（Company / Item / Quote）定義在 reference/models.py。
-寫入類函式統一回傳字串："Success" 或 "IntegrityError"。
+傳進傳出的物件（Company / Item / Quote）定義在 app/models.py。
+寫入類函式（新增/修改/刪除）統一回傳字串：
+    "Success"         成功
+    "IntegrityError"  違反限制（編號重複、必填欄位是 None、外鍵擋住…）
+    "NotFound"        要修改/刪除的東西不存在
 查詢類函式查不到時：單筆回傳 None，多筆回傳空 list。
 查出來的 Quote 都會帶好 quote.company_name（公司名稱），不用再自己 get_company。
 """
@@ -13,7 +17,7 @@ SQLite_1/database.py 的函式簽名（給組員查用，只有介面、沒有�
 import sqlite3
 from typing import Optional
 
-from models import Company, Item, Quote  # reference/models.py
+from app.models import Company, Item, Quote
 
 
 # ---------- 連線 / 建表 ----------
@@ -61,6 +65,49 @@ def add_catalog_item(item_name: str) -> str:
     ...
 
 
+# ---------- 修改 / 刪除 ----------
+
+def update_company(company: Company) -> str:
+    """
+    用 company.company_id 找到公司，把名稱/地址/郵遞區號換成新的（編號不能改）。
+    回傳 "Success"；編號不存在 "NotFound"；名稱是 None "IntegrityError"
+    """
+    ...
+
+
+def delete_company(company_id: str) -> str:
+    """
+    刪除一家公司。
+    回傳 "Success"；編號不存在 "NotFound"；這家公司還有銷貨單 "IntegrityError"（不能刪）
+    """
+    ...
+
+
+def update_quote(quote: Quote) -> str:
+    """
+    修改一張已存在的單：公司、日期覆蓋，品項整批換成 quote.items。
+    回傳 "Success"，並把每個 item.item_id 換成新的（舊的 item_id 作廢）；
+    order_id 是 None 或不存在 "NotFound"；公司不存在、必填欄位是 None "IntegrityError"
+    （失敗時整張單維持修改前的樣子）
+    """
+    ...
+
+
+def delete_quote(order_id: int) -> str:
+    """
+    刪除一張單（連同所有品項）。回傳 "Success"；單號不存在 "NotFound"
+    """
+    ...
+
+
+def delete_catalog_item(item_name: str) -> str:
+    """
+    從下拉選單拿掉一個品名（已經存在單裡的品項不受影響）。
+    回傳 "Success"；清單裡本來就沒有 "NotFound"
+    """
+    ...
+
+
 # ---------- 查詢 ----------
 
 def get_company(company_id: str) -> Optional[Company]:
@@ -70,6 +117,15 @@ def get_company(company_id: str) -> Optional[Company]:
 
 def get_all_companies() -> list[Company]:
     """列出所有公司，照編號字串排序（"10-1" 會排在 "2-3" 前面）"""
+    ...
+
+
+def get_companies_with_quotes(start_date: Optional[str] = None,
+                              end_date: Optional[str] = None) -> list[Company]:
+    """
+    列出在某段期間有銷貨單的公司，照編號排序（一次印整個月的請款單/信封用）。
+    start_date / end_date 格式 'YYYY-MM-DD'，含頭尾；不給就是不限
+    """
     ...
 
 
@@ -130,3 +186,10 @@ def get_catalog_items() -> list[str]:
 # get_quotes_by_company("2-3", "2026-11-01", "2026-11-30")  # -> [Quote, ...]
 # get_quotes_by_date("2026-11-01", "2026-11-30")            # -> 這個月所有公司的單
 # get_quotes_by_item("鋸片")                                # -> 所有賣過鋸片的單
+#
+# q.items.append(Item("丸刀", 1, 10, 10))
+# update_quote(q)         # -> "Success"
+# delete_quote(q.order_id)  # -> "Success"
+# delete_company("2-3")   # -> "Success"（還有單的話是 "IntegrityError"）
+#
+# 測試：在 HardwareStoreSalesSystem/ 執行  python -m unittest tests.test_database -v
