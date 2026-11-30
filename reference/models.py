@@ -36,3 +36,50 @@ class Quote:
         # 先查單號，建立quote，讀一筆item加一筆item -> 建立時使用預設值
         self.items = items if items is not None else []
         self.order_id = order_id        # 存進DB前是None
+
+class AllQuotesCurrentPeriod:   
+    '''All Quotes in Current Period'''
+
+    def __init__(self, quotes: list, p_start_d: str):
+        # period start date
+
+        self.quotes=quotes
+        self.quotes_count=len(quotes)
+        self.month_name: str
+        self.month_amount: int
+        self.month_tax: int
+        self.month_total: int
+
+        ## p_start_d expect "YYYY-MM-DD", parse it
+        self.periodStartDate=list(p_start_d.split('-'))
+
+        ## use date to determine which month is current accounting period
+        ## month name
+        
+        monthName=[0,' 1',' 2',' 3',' 4',' 5',' 6',' 7',' 8',' 9','10','11','12']
+
+        if int(self.periodStartDate[2])<15:
+            self.month_name=monthName[int(self.periodStartDate[1])]
+        
+        else: 
+            ##counts as next month, but addition encounter issue like 12+1=1
+            if int(self.periodStartDate[1])==12:
+                self.month_name=monthName[1]
+            else:
+                self.month_name=monthName[int(self.periodStartDate[1])+1]
+
+        # calculate monthAmount monthTax monthTotal
+        self.month_amount=0
+        self.month_tax=0
+        for quote in quotes:
+            for item in quote.items:
+                if '稅' not in item.item_name:
+                    self.month_amount+=item.amount
+                else:
+                    self.month_tax+=item.amount
+        self.monthTotal=self.month_amount+self.month_tax
+
+
+
+
+
