@@ -20,9 +20,26 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+TAX_RATE = 0.05
+TAX_NAME = "稅金"
 
-ITEM_HEADERS = ["品名", "外徑", "厚度", "角度", "內徑", "齒數", "數量", "單價", "總額", "備註"]
-RECORD_HEADERS = ["日期", "公司編號", "公司名稱", "品名", "外徑", "厚度", "角度", "內徑", "齒數", "數量", "單價", "總額", "備註"]
+# 品項欄位：(標題, Item 的屬性名稱, 型別)；查詢頁和修改頁共用
+ITEM_COLUMNS = [
+    ("品名", "item_name", str),
+    ("外徑", "outer_diameter", float),
+    ("厚度", "thickness", float),
+    ("角度", "angle", float),
+    ("內徑", "inner_diameter", float),
+    ("齒數", "teeth", int),
+    ("數量", "quantity", int),
+    ("單價", "unit_price", int),
+    ("金額", "amount", int),
+    ("備註", "note", str),
+]
+
+ITEM_HEADERS = [title for title, _, _ in ITEM_COLUMNS]
+ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]
+RECORD_HEADERS = ["日期", "公司編號", "公司名稱"] + ITEM_HEADERS
 
 
 class AccountingController:
@@ -62,14 +79,12 @@ class AccountingController:
         self.table_records: QTableWidget = w.findChild(QTableWidget, "table_records")
 
     def _init_tables(self):
-        # 初始化品項表
-        self.table_items.setColumnCount(len(ITEM_HEADERS))
+        self.table_items.setColumnCount(len(ITEM_COLUMNS))
         self.table_items.setHorizontalHeaderLabels(ITEM_HEADERS)
         self.table_items.setRowCount(0)
         self.add_item_row()
         self.add_item_row()
 
-        # 初始化查詢紀錄表
         self.table_records.setColumnCount(len(RECORD_HEADERS))
         self.table_records.setHorizontalHeaderLabels(RECORD_HEADERS)
         self.table_records.setRowCount(0)
@@ -94,7 +109,7 @@ class AccountingController:
         row = self.table_items.rowCount()
         self.table_items.insertRow(row)
 
-        # 欄 0：品名下拉選單
+        # 欄 0：item_name 下拉選單
         combo = QComboBox()
         combo.setEditable(True)
         combo.addItem("")
@@ -106,42 +121,48 @@ class AccountingController:
             le = QLineEdit()
             if col in [1, 2, 3, 4, 5, 6, 7]:
                 le.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if col in [6, 7]:  # 數量、單價變動時重算總額
+            if col in [6, 7]:  # quantity、unit_price 變動時重算 amount
                 le.textChanged.connect(lambda _, r=row: self.recalculate_row(r))
             self.table_items.setCellWidget(row, col, le)
 
-        # 欄 8：總額（唯讀）
-        subtotal_item = QTableWidgetItem("0")
-        subtotal_item.setFlags(subtotal_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        subtotal_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.table_items.setItem(row, 8, subtotal_item)
+        # 欄 8：amount（唯讀）
+        amount_item = QTableWidgetItem("0")
+        amount_item.setFlags(amount_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        amount_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.table_items.setItem(row, 8, amount_item)
 
     @staticmethod
-    def _to_float(text: str) -> float:
+    def _to_number(text: str, dtype: type):
+        t = text.strip()
+        if not t:
+            return 0 if dtype is int else 0.0
         try:
-            t = text.strip()
-            return float(t) if t else 0.0
+            if dtype is int:
+                return int(float(t))
+            return float(t)
         except ValueError:
-            return 0.0
+            return 0 if dtype is int else 0.0
 
     def recalculate_row(self, row: int):
         qty_widget = self.table_items.cellWidget(row, 6)
         price_widget = self.table_items.cellWidget(row, 7)
-        subtotal_item = self.table_items.item(row, 8)
-        if not (qty_widget and price_widget and subtotal_item):
+        amount_item = self.table_items.item(row, 8)
+        if not (qty_widget and price_widget and amount_item):
             return
 
-        subtotal = self._to_float(qty_widget.text()) * self._to_float(price_widget.text())
-        subtotal_item.setText(f"{subtotal:g}")
+        quantity = self._to_number(qty_widget.text(), int)
+        unit_price = self._to_number(price_widget.text(), int)
+        amount = int(round(quantity * unit_price))
+        amount_item.setText(str(amount))
         self.recalculate_grand_total()
 
     def recalculate_grand_total(self):
-        total = 0.0
+        total = 0
         for r in range(self.table_items.rowCount()):
             item = self.table_items.item(r, 8)
             if item:
-                total += self._to_float(item.text())
-        self.label_grand_total.setText(f"{total:g}")
+                total += self._to_number(item.text(), int)
+        self.label_grand_total.setText(str(total))
 
     def _get_cell_text(self, row: int, col: int) -> str:
         widget = self.table_items.cellWidget(row, col)
@@ -170,28 +191,42 @@ class AccountingController:
         packed_items = []
 
         for r in range(self.table_items.rowCount()):
-            vals = [self._get_cell_text(r, c) for c in range(len(ITEM_HEADERS))]
-            name, od, thick, angle, inner_d, teeth, qty, price, subtotal, note = vals
+            raw_vals = [self._get_cell_text(r, c) for c in range(len(ITEM_COLUMNS))]
+            row_dict = dict(zip(ITEM_KEYS, raw_vals))
 
             # 跳過完全未填寫的列
-            if not any([name, od, thick, angle, inner_d, teeth, qty, price, note]):
+            if not any(
+                row_dict[k]
+                for k in [
+                    "item_name",
+                    "outer_diameter",
+                    "thickness",
+                    "angle",
+                    "inner_diameter",
+                    "teeth",
+                    "quantity",
+                    "unit_price",
+                    "note",
+                ]
+            ):
                 continue
 
-            packed_items.append({
-                "日期": date_str,
-                "公司編號": company_id,
-                "公司名稱": company_name,
-                "品名": name,
-                "外徑": od,
-                "厚度": thick,
-                "角度": angle,
-                "內徑": inner_d,
-                "齒數": teeth,
-                "數量": qty,
-                "單價": price,
-                "總額": subtotal,
-                "備註": note,
-            })
+            record = {
+                "date": date_str,
+                "company_id": company_id,
+                "company_name": company_name,
+                "item_name": row_dict["item_name"],
+                "outer_diameter": self._to_number(row_dict["outer_diameter"], float) if row_dict["outer_diameter"] else "",
+                "thickness": self._to_number(row_dict["thickness"], float) if row_dict["thickness"] else "",
+                "angle": self._to_number(row_dict["angle"], float) if row_dict["angle"] else "",
+                "inner_diameter": self._to_number(row_dict["inner_diameter"], float) if row_dict["inner_diameter"] else "",
+                "teeth": self._to_number(row_dict["teeth"], int) if row_dict["teeth"] else "",
+                "quantity": self._to_number(row_dict["quantity"], int) if row_dict["quantity"] else "",
+                "unit_price": self._to_number(row_dict["unit_price"], int) if row_dict["unit_price"] else "",
+                "amount": self._to_number(row_dict["amount"], int) if row_dict["amount"] else 0,
+                "note": row_dict["note"],
+            }
+            packed_items.append(record)
 
         if not packed_items:
             QMessageBox.warning(self.window, "無品項資料", "請至少填寫一列品項資訊再儲存。")
@@ -205,15 +240,15 @@ class AccountingController:
         self.line_company_id.clear()
         self.label_company_name.setText("顯示公司名稱")
         for r in range(self.table_items.rowCount()):
-            for c in range(len(ITEM_HEADERS)):
+            for c in range(len(ITEM_COLUMNS)):
                 w = self.table_items.cellWidget(r, c)
                 if isinstance(w, QComboBox):
                     w.setCurrentIndex(0)
                 elif isinstance(w, QLineEdit):
                     w.clear()
-            sub_item = self.table_items.item(r, 8)
-            if sub_item:
-                sub_item.setText("0")
+            amt_item = self.table_items.item(r, 8)
+            if amt_item:
+                amt_item.setText("0")
         self.label_grand_total.setText("0")
 
     def receive_records_for_query(self, new_records: list[dict]):
@@ -234,18 +269,20 @@ class AccountingController:
 
         filtered = []
         for rec in self.transaction_records:
-            if f_company and f_company not in rec["公司編號"].lower() and f_company not in rec["公司名稱"].lower():
+            if f_company and f_company not in rec["company_id"].lower() and f_company not in rec["company_name"].lower():
                 continue
-            if f_date and f_date not in rec["日期"]:
+            if f_date and f_date not in rec["date"]:
                 continue
-            if f_name and f_name not in rec["品名"].lower():
+            if f_name and f_name not in rec["item_name"].lower():
                 continue
             filtered.append(rec)
 
+        row_keys = ["date", "company_id", "company_name"] + ITEM_KEYS
         self.table_records.setRowCount(len(filtered))
         for r_idx, rec in enumerate(filtered):
-            for c_idx, col in enumerate(RECORD_HEADERS):
-                item = QTableWidgetItem(rec.get(col, ""))
+            for c_idx, key in enumerate(row_keys):
+                val = rec.get(key, "")
+                item = QTableWidgetItem("" if val is None else str(val))
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table_records.setItem(r_idx, c_idx, item)
 
@@ -382,9 +419,26 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+TAX_RATE = 0.05
+TAX_NAME = "稅金"
 
-ITEM_HEADERS = ["品名", "外徑", "厚度", "角度", "內徑", "齒數", "數量", "單價", "總額", "備註"]
-RECORD_HEADERS = ["日期", "公司編號", "公司名稱", "品名", "外徑", "厚度", "角度", "內徑", "齒數", "數量", "單價", "總額", "備註"]
+# 品項欄位：(標題, Item 的屬性名稱, 型別)；查詢頁和修改頁共用
+ITEM_COLUMNS = [
+    ("品名", "item_name", str),
+    ("外徑", "outer_diameter", float),
+    ("厚度", "thickness", float),
+    ("角度", "angle", float),
+    ("內徑", "inner_diameter", float),
+    ("齒數", "teeth", int),
+    ("數量", "quantity", int),
+    ("單價", "unit_price", int),
+    ("金額", "amount", int),
+    ("備註", "note", str),
+]
+
+ITEM_HEADERS = [title for title, _, _ in ITEM_COLUMNS]
+ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]
+RECORD_HEADERS = ["日期", "公司編號", "公司名稱"] + ITEM_HEADERS
 
 
 class AccountingController:
@@ -424,14 +478,12 @@ class AccountingController:
         self.table_records: QTableWidget = w.findChild(QTableWidget, "table_records")
 
     def _init_tables(self):
-        # 初始化品項表
-        self.table_items.setColumnCount(len(ITEM_HEADERS))
+        self.table_items.setColumnCount(len(ITEM_COLUMNS))
         self.table_items.setHorizontalHeaderLabels(ITEM_HEADERS)
         self.table_items.setRowCount(0)
         self.add_item_row()
         self.add_item_row()
 
-        # 初始化查詢紀錄表
         self.table_records.setColumnCount(len(RECORD_HEADERS))
         self.table_records.setHorizontalHeaderLabels(RECORD_HEADERS)
         self.table_records.setRowCount(0)
@@ -456,7 +508,7 @@ class AccountingController:
         row = self.table_items.rowCount()
         self.table_items.insertRow(row)
 
-        # 欄 0：品名下拉選單
+        # 欄 0：item_name 下拉選單
         combo = QComboBox()
         combo.setEditable(True)
         combo.addItem("")
@@ -468,42 +520,48 @@ class AccountingController:
             le = QLineEdit()
             if col in [1, 2, 3, 4, 5, 6, 7]:
                 le.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if col in [6, 7]:  # 數量、單價變動時重算總額
+            if col in [6, 7]:  # quantity、unit_price 變動時重算 amount
                 le.textChanged.connect(lambda _, r=row: self.recalculate_row(r))
             self.table_items.setCellWidget(row, col, le)
 
-        # 欄 8：總額（唯讀）
-        subtotal_item = QTableWidgetItem("0")
-        subtotal_item.setFlags(subtotal_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        subtotal_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.table_items.setItem(row, 8, subtotal_item)
+        # 欄 8：amount（唯讀）
+        amount_item = QTableWidgetItem("0")
+        amount_item.setFlags(amount_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        amount_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.table_items.setItem(row, 8, amount_item)
 
     @staticmethod
-    def _to_float(text: str) -> float:
+    def _to_number(text: str, dtype: type):
+        t = text.strip()
+        if not t:
+            return 0 if dtype is int else 0.0
         try:
-            t = text.strip()
-            return float(t) if t else 0.0
+            if dtype is int:
+                return int(float(t))
+            return float(t)
         except ValueError:
-            return 0.0
+            return 0 if dtype is int else 0.0
 
     def recalculate_row(self, row: int):
         qty_widget = self.table_items.cellWidget(row, 6)
         price_widget = self.table_items.cellWidget(row, 7)
-        subtotal_item = self.table_items.item(row, 8)
-        if not (qty_widget and price_widget and subtotal_item):
+        amount_item = self.table_items.item(row, 8)
+        if not (qty_widget and price_widget and amount_item):
             return
 
-        subtotal = self._to_float(qty_widget.text()) * self._to_float(price_widget.text())
-        subtotal_item.setText(f"{subtotal:g}")
+        quantity = self._to_number(qty_widget.text(), int)
+        unit_price = self._to_number(price_widget.text(), int)
+        amount = int(round(quantity * unit_price))
+        amount_item.setText(str(amount))
         self.recalculate_grand_total()
 
     def recalculate_grand_total(self):
-        total = 0.0
+        total = 0
         for r in range(self.table_items.rowCount()):
             item = self.table_items.item(r, 8)
             if item:
-                total += self._to_float(item.text())
-        self.label_grand_total.setText(f"{total:g}")
+                total += self._to_number(item.text(), int)
+        self.label_grand_total.setText(str(total))
 
     def _get_cell_text(self, row: int, col: int) -> str:
         widget = self.table_items.cellWidget(row, col)
@@ -532,28 +590,42 @@ class AccountingController:
         packed_items = []
 
         for r in range(self.table_items.rowCount()):
-            vals = [self._get_cell_text(r, c) for c in range(len(ITEM_HEADERS))]
-            name, od, thick, angle, inner_d, teeth, qty, price, subtotal, note = vals
+            raw_vals = [self._get_cell_text(r, c) for c in range(len(ITEM_COLUMNS))]
+            row_dict = dict(zip(ITEM_KEYS, raw_vals))
 
             # 跳過完全未填寫的列
-            if not any([name, od, thick, angle, inner_d, teeth, qty, price, note]):
+            if not any(
+                row_dict[k]
+                for k in [
+                    "item_name",
+                    "outer_diameter",
+                    "thickness",
+                    "angle",
+                    "inner_diameter",
+                    "teeth",
+                    "quantity",
+                    "unit_price",
+                    "note",
+                ]
+            ):
                 continue
 
-            packed_items.append({
-                "日期": date_str,
-                "公司編號": company_id,
-                "公司名稱": company_name,
-                "品名": name,
-                "外徑": od,
-                "厚度": thick,
-                "角度": angle,
-                "內徑": inner_d,
-                "齒數": teeth,
-                "數量": qty,
-                "單價": price,
-                "總額": subtotal,
-                "備註": note,
-            })
+            record = {
+                "date": date_str,
+                "company_id": company_id,
+                "company_name": company_name,
+                "item_name": row_dict["item_name"],
+                "outer_diameter": self._to_number(row_dict["outer_diameter"], float) if row_dict["outer_diameter"] else "",
+                "thickness": self._to_number(row_dict["thickness"], float) if row_dict["thickness"] else "",
+                "angle": self._to_number(row_dict["angle"], float) if row_dict["angle"] else "",
+                "inner_diameter": self._to_number(row_dict["inner_diameter"], float) if row_dict["inner_diameter"] else "",
+                "teeth": self._to_number(row_dict["teeth"], int) if row_dict["teeth"] else "",
+                "quantity": self._to_number(row_dict["quantity"], int) if row_dict["quantity"] else "",
+                "unit_price": self._to_number(row_dict["unit_price"], int) if row_dict["unit_price"] else "",
+                "amount": self._to_number(row_dict["amount"], int) if row_dict["amount"] else 0,
+                "note": row_dict["note"],
+            }
+            packed_items.append(record)
 
         if not packed_items:
             QMessageBox.warning(self.window, "無品項資料", "請至少填寫一列品項資訊再儲存。")
@@ -567,15 +639,15 @@ class AccountingController:
         self.line_company_id.clear()
         self.label_company_name.setText("顯示公司名稱")
         for r in range(self.table_items.rowCount()):
-            for c in range(len(ITEM_HEADERS)):
+            for c in range(len(ITEM_COLUMNS)):
                 w = self.table_items.cellWidget(r, c)
                 if isinstance(w, QComboBox):
                     w.setCurrentIndex(0)
                 elif isinstance(w, QLineEdit):
                     w.clear()
-            sub_item = self.table_items.item(r, 8)
-            if sub_item:
-                sub_item.setText("0")
+            amt_item = self.table_items.item(r, 8)
+            if amt_item:
+                amt_item.setText("0")
         self.label_grand_total.setText("0")
 
     def receive_records_for_query(self, new_records: list[dict]):
@@ -596,18 +668,20 @@ class AccountingController:
 
         filtered = []
         for rec in self.transaction_records:
-            if f_company and f_company not in rec["公司編號"].lower() and f_company not in rec["公司名稱"].lower():
+            if f_company and f_company not in rec["company_id"].lower() and f_company not in rec["company_name"].lower():
                 continue
-            if f_date and f_date not in rec["日期"]:
+            if f_date and f_date not in rec["date"]:
                 continue
-            if f_name and f_name not in rec["品名"].lower():
+            if f_name and f_name not in rec["item_name"].lower():
                 continue
             filtered.append(rec)
 
+        row_keys = ["date", "company_id", "company_name"] + ITEM_KEYS
         self.table_records.setRowCount(len(filtered))
         for r_idx, rec in enumerate(filtered):
-            for c_idx, col in enumerate(RECORD_HEADERS):
-                item = QTableWidgetItem(rec.get(col, ""))
+            for c_idx, key in enumerate(row_keys):
+                val = rec.get(key, "")
+                item = QTableWidgetItem("" if val is None else str(val))
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table_records.setItem(r_idx, c_idx, item)
 
