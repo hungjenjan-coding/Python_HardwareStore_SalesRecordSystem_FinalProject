@@ -16,10 +16,6 @@ from docxtpl import DocxTemplate
 # qoute_this_month=(月份,金額,稅額,尚欠)#尚欠不影印
 # total= sum尚欠
 
-
-
-
-
 doc = DocxTemplate("f.docx")      # 和 .py 同一資料夾時，直接寫檔名
 # doc = DocxTemplate(r"C:\Users\hzlio\Desktop\try.docx")   # 在別的位置就寫完整路徑
 
