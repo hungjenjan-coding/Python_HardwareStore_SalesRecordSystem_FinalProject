@@ -1,9 +1,7 @@
 import os
 from datetime import datetime
-
 from docxtpl import DocxTemplate
-
-from database import get_pending_labels, get_next_label_cell, mark_labels_printed
+from app.database import get_pending_labels, get_next_label_cell, mark_labels_printed
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(_HERE, "標籤模板.docx")   # A4，2 欄 x 6 列，每張 105 x 49.5 mm
