@@ -82,3 +82,20 @@ def ui_path(filename):
 #    database.py 不要 import 任何 app.ui 的東西，不然會互相 import、當掉。
 #
 # 7. 整合後的最終測試：在最外層資料夾執行 python main.py，視窗能開、能存資料才算完成。
+#
+# ============================================================
+# 補充：為什麼 import 要這樣寫
+# ============================================================
+#
+# A. from app.models import ... 的 app 是從「入口檔所在的資料夾」開始找的，
+#    跟 database.py 自己放在哪、是誰 import 它都沒有關係。
+#    python main.py 時，起點是最外層資料夾，所以 app/ 裡每個檔案互相 import，
+#    都從 app. 開頭寫，寫法一致。
+#    寫成 from models import ... 的話，起點裡沒有 models.py，會找不到。
+#
+# B. 不要用相對 import（from .models import ...）。
+#    它的 . 代表「跟我同一個 package」，Python 要知道檔案屬於哪個 package 才看得懂。
+#    被 import 進來或用 python -m app.xxx 執行時沒問題；
+#    但用 python app/xxx.py 直接執行（包含在 VS Code 按 Run），檔案不屬於任何 package，
+#    會報 ImportError: attempted relative import with no known parent package。
+#    所以統一用 app.xxx 絕對寫法，執行方式也統一：python main.py 或 python -m app.xxx。

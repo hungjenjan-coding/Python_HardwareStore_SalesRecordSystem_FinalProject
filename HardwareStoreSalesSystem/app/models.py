@@ -25,10 +25,9 @@ class Item:
 
 class Quote:
     """一張銷貨單的完整內容：哪個公司、哪一天、裡面有哪些item"""
-    def __init__(self, company_id, order_date, items=None, order_id=None,company_name=None):
+    def __init__(self, company_id, order_date, items=None, order_id=None):
         self.company_id = company_id
         self.order_date = order_date    # 'YYYY-MM-DD'
-        self.company_name = company_name
         # 這裡不能寫成 items=[]，不然所有沒傳items，
         # 使用預設值的Quote會共用同一個list
         # 因為 item = [] 在編譯瞬間預設設好了，就不再動了
@@ -54,20 +53,7 @@ class AllQuotesCurrentPeriod:
         ## p_start_d expect "YYYY-MM-DD", parse it
         self.periodStartDate=list(p_start_d.split('-'))
 
-        ## use date to determine which month is current accounting period
-        ## month name
-        
-        monthName=[0,' 1',' 2',' 3',' 4',' 5',' 6',' 7',' 8',' 9','10','11','12']
-
-        if int(self.periodStartDate[2])<15:
-            self.month_name=monthName[int(self.periodStartDate[1])]
-        
-        else: 
-            ##counts as next month, but addition encounter issue like 12+1=1
-            if int(self.periodStartDate[1])==12:
-                self.month_name=monthName[1]
-            else:
-                self.month_name=monthName[int(self.periodStartDate[1])+1]
+        self.month_name=self.get_periodStartDate()
 
         # calculate monthAmount monthTax monthTotal
         self.month_amount=0
@@ -78,8 +64,23 @@ class AllQuotesCurrentPeriod:
                     self.month_amount+=item.amount
                 else:
                     self.month_tax+=item.amount
-        self.monthTotal=self.month_amount+self.month_tax
+        self.month_total=self.month_amount+self.month_tax
 
+
+    def get_periodStartDate(self):
+        ## use date to determine which month is current accounting period
+        ## month name
+        monthName=[0,' 1',' 2',' 3',' 4',' 5',' 6',' 7',' 8',' 9','10','11','12']
+
+        if int(self.periodStartDate[2])<=15:   # 15 號(含)以前開始，算當月
+            return monthName[int(self.periodStartDate[1])]
+        
+        else: 
+            ##counts as next month, but addition encounter issue like 12+1=1
+            if int(self.periodStartDate[1])==12:
+                return monthName[1]
+            else:
+                return monthName[int(self.periodStartDate[1])+1]
 
 
 
