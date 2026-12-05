@@ -25,16 +25,18 @@
 import os
 import sys
 import sqlite3
+from models import Company, Item, Quote
+from paths import DB_PATH
 
+
+''' 合併前的路徑處理
 _HERE = os.path.dirname(os.path.abspath(__file__))
-
 # models.py 目前放在 reference/ 資料夾，先把那裡加進搜尋路徑才 import 得到
 sys.path.append(os.path.join(_HERE, "..", "reference"))
 from models import Company, Item, Quote
-
 # 固定放在這個檔案旁邊，不管從哪個資料夾執行都是同一個資料庫
 DB_PATH = os.path.join(_HERE, "shop.db")
-
+'''
 
 # 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
 # 「銑」音同「顯」，但店裡都念「洗」
