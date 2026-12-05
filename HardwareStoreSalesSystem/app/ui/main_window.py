@@ -41,7 +41,7 @@ ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]
 RECORD_HEADERS = ["日期", "公司編號", "公司名稱"] + ITEM_HEADERS
 
 
-class AccountingController:
+class MainWindow:
     def __init__(self, window: QMainWindow):
         self.window = window
         self.companies = {
@@ -392,7 +392,7 @@ def main():
     else:
         window = build_fallback_ui()
 
-    _controller = AccountingController(window)
+    _controller = MainWindow(window)
     window.show()
     sys.exit(app.exec())
 
