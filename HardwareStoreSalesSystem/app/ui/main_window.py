@@ -41,7 +41,7 @@ ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]
 RECORD_HEADERS = ["日期", "公司編號", "公司名稱"] + ITEM_HEADERS
 
 
-class MainWindow:
+class MyApp(QMainWindow):
     def __init__(self, window: QMainWindow):
         self.window = window
         self.companies = {
@@ -285,7 +285,7 @@ class MainWindow:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table_records.setItem(r_idx, c_idx, item)
 
-'''
+
 def build_fallback_ui() -> QMainWindow:
     """當尚未建立 accounting.ui 時使用的備用視窗"""
     win = QMainWindow()
@@ -380,19 +380,19 @@ def build_fallback_ui() -> QMainWindow:
     tabs.addTab(QWidget(), "修改交易紀錄")
     tabs.addTab(QWidget(), "新增/修改公司")
     return win
-'''
+
 
 def main():
     app = QApplication(sys.argv)
     ui_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "accounting.ui")
 
     if os.path.exists(ui_path):
-        window = QMainWindow()
+        window = MyApp()
         uic.loadUi(ui_path, window)
     else:
         window = build_fallback_ui()
 
-    _controller = MainWindow(window)
+    _controller = MyApp(window)
     window.show()
     sys.exit(app.exec())
 

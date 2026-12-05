@@ -22,7 +22,8 @@ from PyQt6.QtWidgets import QApplication
 
 from app.database import init_db
 from app.paths import asset_path
-from app.ui.main_window import MainWindow
+from app.ui.main_window import MyApp
+from app.ui.main_window import build_fallback_ui
 
 
 def main():
@@ -35,9 +36,13 @@ def main():
     if os.path.exists(icon_file):
         qt_app.setWindowIcon(QIcon(icon_file))
 
-    window = MainWindow()
-    window.show()
+    ##test
+    #window = MyApp(build_fallback_ui())
 
+    #actual
+    window = MyApp('userinterface.ui')
+
+    window.show()
     sys.exit(qt_app.exec())
 
 
