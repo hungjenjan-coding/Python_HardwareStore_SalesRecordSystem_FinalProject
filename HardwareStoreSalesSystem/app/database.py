@@ -25,8 +25,8 @@
 import os
 import sys
 import sqlite3
-from models import Company, Item, Quote
-from paths import DB_PATH
+from app.models import Company, Item, Quote
+from app.paths import DB_PATH
 
 
 ''' 合併前的路徑處理

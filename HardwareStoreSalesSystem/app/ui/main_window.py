@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from app.paths import UI_DIR
 
 TAX_RATE = 0.05
 TAX_NAME = "稅金"
@@ -284,7 +285,7 @@ class AccountingController:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table_records.setItem(r_idx, c_idx, item)
 
-
+'''
 def build_fallback_ui() -> QMainWindow:
     """當尚未建立 accounting.ui 時使用的備用視窗"""
     win = QMainWindow()
@@ -379,7 +380,7 @@ def build_fallback_ui() -> QMainWindow:
     tabs.addTab(QWidget(), "修改交易紀錄")
     tabs.addTab(QWidget(), "新增/修改公司")
     return win
-
+'''
 
 def main():
     app = QApplication(sys.argv)
