@@ -3,8 +3,8 @@ from datetime import datetime
 
 from docxtpl import DocxTemplate
 
-from models import AllQuotesCurrentPeriod
-from database import get_company, enqueue_label
+from app.models import AllQuotesCurrentPeriod
+from app.database import get_company, enqueue_label
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(_HERE, "請款單模板.docx")   # 用 .py 所在位置組路徑，不受執行位置影響

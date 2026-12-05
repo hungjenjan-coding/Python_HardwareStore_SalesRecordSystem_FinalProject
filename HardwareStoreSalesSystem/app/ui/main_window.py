@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 from app.paths import UI_DIR
+from app.database import get_catalog_items,get_all_companies
 
 TAX_RATE = 0.05
 TAX_NAME = "稅金"
@@ -44,14 +45,13 @@ RECORD_HEADERS = ["日期", "公司編號", "公司名稱"] + ITEM_HEADERS
 class MyApp(QMainWindow):
     def __init__(self, window: QMainWindow):
         self.window = window
-        self.companies = {
-            "C001": "大安五金股份有限公司",
-            "C002": "信義精密零件行",
-            "C003": "中山工業材料有限公司",
-        }
-        self.item_names = ["齒輪", "墊圈", "軸承", "螺帽", "華司"]
-        self.transaction_records: list[dict] = []
 
+
+        self.companies =get_all_companies()
+
+        #這裡要去找目前有哪些item
+        self.item_names = get_catalog_items() : list
+        self.transaction_records: list[dict] = []
         self._bind_widgets()
         self._init_tables()
         self._connect_signals()
@@ -99,6 +99,8 @@ class MyApp(QMainWindow):
         cid = text.strip()
         if not cid:
             self.label_company_name.setText("顯示公司名稱")
+
+        ## 尋找id 有沒有東西，沒有的話要
         elif cid in self.companies:
             self.label_company_name.setText(self.companies[cid])
         else:
