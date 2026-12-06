@@ -239,7 +239,7 @@ class MyApp(QApplication):
             QMessageBox.warning(None, "無品項資料", "請至少填寫一列品項資訊再儲存。")  # 提醒使用者至少填一列
             return  # 中止儲存流程
 
-        database._insert_items(packed_items)  # 呼叫 database 模組將這組交易紀錄存入儲存區／資料庫
+        database.ssssss(packed_items)  # 呼叫 database 模組將這組交易紀錄存入儲存區／資料庫
         self.receive_records_for_query(packed_items)  # 將這組紀錄丟給查詢交易紀錄流程並刷新顯示
 
         QMessageBox.information(None, "儲存成功", f"已整理 {len(packed_items)} 筆品項資訊並送入「查詢交易紀錄」。")  # 顯示儲存成功訊息
