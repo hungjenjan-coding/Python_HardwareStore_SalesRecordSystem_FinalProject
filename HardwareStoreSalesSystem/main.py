@@ -22,8 +22,8 @@ from PyQt6.QtWidgets import QApplication
 
 from app.database import init_db
 from app.paths import asset_path
-from app.ui.main_window import MyApp
-from app.ui.main_window import build_fallback_ui
+from p_SalesRecord.Python_HardwareStore_SalesRecordSystem_FinalProject.HardwareStoreSalesSystem.app.ui.main_windowt import MyApp
+from p_SalesRecord.Python_HardwareStore_SalesRecordSystem_FinalProject.HardwareStoreSalesSystem.app.ui.main_windowt import build_fallback_ui
 
 
 def main():
@@ -40,10 +40,13 @@ def main():
     #window = MyApp(build_fallback_ui())
 
     #actual
-    window = MyApp('userinterface.ui')
+    window = MyApp(qt_app)
 
     window.show()
-    sys.exit(qt_app.exec())
+    try:
+        sys.exit(qt_app.exec())
+    except SystemExit:
+        print('window closed')
 
 
 if __name__ == "__main__":
