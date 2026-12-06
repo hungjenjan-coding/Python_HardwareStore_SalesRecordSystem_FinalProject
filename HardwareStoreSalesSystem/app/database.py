@@ -22,19 +22,9 @@
     3. test_database.py 裡的 import 也改成 app.database / app.models
 """
 
-import os
-import sys
 import sqlite3
-
-_HERE = os.path.dirname(os.path.abspath(__file__))
-
-# models.py 目前放在 reference/ 資料夾，先把那裡加進搜尋路徑才 import 得到
-sys.path.append(os.path.join(_HERE, "..", "reference"))
-from models import Company, Item, Quote
-
-# 固定放在這個檔案旁邊，不管從哪個資料夾執行都是同一個資料庫
-DB_PATH = os.path.join(_HERE, "shop.db")
-
+from app.models import Company, Item, Quote
+from app.paths import DB_PATH
 
 # 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
 # 「銑」音同「顯」，但店裡都念「洗」
@@ -61,7 +51,7 @@ def get_connection():
 
 def init_db():
     """
-    建立專案需要的 4 張表。表已經存在就跳過，所以重複執行也沒關係。
+    建立專案需要的 6 張表。表已經存在就跳過，所以重複執行也沒關係。
     品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
     conn = get_connection()
@@ -120,6 +110,25 @@ def _create_tables(conn):
     conn.execute("""
         CREATE TABLE IF NOT EXISTS item_catalog (
             item_name TEXT PRIMARY KEY NOT NULL
+        )
+    """)
+
+    # 待印標籤佇列：printed_at 是 NULL 代表還沒印
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS label_queue (
+            queue_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            printed_at TEXT,
+            FOREIGN KEY (company_id) REFERENCES companies(company_id)
+        )
+    """)
+
+    # 雜項設定（目前只有貼紙下一個空格 next_label_cell）
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY NOT NULL,
+            value TEXT
         )
     """)
 
@@ -551,6 +560,101 @@ def get_catalog_items():
         return [row[0] for row in rows]
     finally:
         conn.close()
+
+
+# ---------- 標籤佇列 ----------
+
+def enqueue_label(company_id):
+    """
+    把一家公司加進待印標籤佇列（請款單審核通過時呼叫）。
+    輸入: 公司編號
+    輸出: "Success"；已經在佇列裡等著印回傳 "AlreadyQueued"（不重複加入）；
+          公司編號不存在回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM label_queue WHERE company_id = ? AND printed_at IS NULL",
+            (company_id,)
+        ).fetchone()
+        if exists:
+            return "AlreadyQueued"
+        conn.execute(
+            "INSERT INTO label_queue (company_id, created_at) VALUES (?, datetime('now', 'localtime'))",
+            (company_id,)
+        )
+        conn.commit()
+        return "Success"
+    except sqlite3.IntegrityError:
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def get_pending_labels():
+    """
+    列出還沒印的標籤（照加入順序）。
+    輸出: (queue_id, Company) 的 list；沒有就是空 list
+    """
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """SELECT q.queue_id, c.company_id, c.name, c.address, c.zip_code
+               FROM label_queue q JOIN companies c ON q.company_id = c.company_id
+               WHERE q.printed_at IS NULL
+               ORDER BY q.queue_id"""
+        ).fetchall()
+        return [(row[0], Company(*row[1:])) for row in rows]
+    finally:
+        conn.close()
+
+
+def get_next_label_cell():
+    """
+    貼紙下一個空格的位置（0~11，由左到右、由上到下）。沒設定過就是 0。
+    """
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT value FROM settings WHERE key = 'next_label_cell'").fetchone()
+        return int(row[0]) if row else 0
+    finally:
+        conn.close()
+
+
+def set_next_label_cell(cell):
+    """
+    設定貼紙下一個空格（換新的一張貼紙時設為 0）。
+    """
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('next_label_cell', ?)",
+            (str(cell),)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def mark_labels_printed(queue_ids, next_cell):
+    """
+    把一批標籤標記為已印，並更新貼紙下一個空格。兩件事一起寫入，避免只成功一半。
+    輸入: queue_id 的 list；印完後的下一個空格（0~11）
+    """
+    conn = get_connection()
+    try:
+        conn.executemany(
+            "UPDATE label_queue SET printed_at = datetime('now', 'localtime') WHERE queue_id = ?",
+            [(qid,) for qid in queue_ids]
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('next_label_cell', ?)",
+            (str(next_cell),)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
 
 
 if __name__ == "__main__":
