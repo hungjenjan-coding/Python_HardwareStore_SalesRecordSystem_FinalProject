@@ -22,9 +22,10 @@ from PyQt6.QtWidgets import QApplication
 
 from app.database import init_db
 from app.paths import asset_path
-from p_SalesRecord.Python_HardwareStore_SalesRecordSystem_FinalProject.HardwareStoreSalesSystem.app.ui.main_windowt import MyApp
-from p_SalesRecord.Python_HardwareStore_SalesRecordSystem_FinalProject.HardwareStoreSalesSystem.app.ui.main_windowt import build_fallback_ui
+from app.ui.main_windowt import MyApp
 
+# 在我的電腦上的main的位置
+# C:\Users\hzlio\Desktop\p_SalesRecord\Python_HardwareStore_SalesRecordSystem_FinalProject\HardwareStoreSalesSystem
 
 def main():
     # 先確保資料表存在，視窗一打開就可以直接讀資料
