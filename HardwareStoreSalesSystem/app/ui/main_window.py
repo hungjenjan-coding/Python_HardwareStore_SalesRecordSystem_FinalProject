@@ -43,8 +43,9 @@ ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]  # 取出所有欄位的英文
 RECORD_HEADERS = ["日期", "公司編號", "公司名稱"] + ITEM_HEADERS  # 查詢交易紀錄表的完整欄位標題
 
 
-class MyApp(QApplication):
+class MyApp(QMainWindow):
     def __init__(self):
+        super().__init__()
         """控制器初始化：依序綁定元件、建立表格、連接事件訊號並載入初始查詢資料"""
         uic.loadUi(UI_DIR,self)
 

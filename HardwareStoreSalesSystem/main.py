@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import QApplication
 
 from app.database import init_db
 from app.paths import asset_path
-from app.ui.main_windowt import MyApp
+from app.ui.main_window import MyApp
 
 # 在我的電腦上的main的位置
 # C:\Users\hzlio\Desktop\p_SalesRecord\Python_HardwareStore_SalesRecordSystem_FinalProject\HardwareStoreSalesSystem
@@ -37,12 +37,8 @@ def main():
     if os.path.exists(icon_file):
         qt_app.setWindowIcon(QIcon(icon_file))
 
-    ##test
-    #window = MyApp(build_fallback_ui())
-
-    #actual
-    window = MyApp(qt_app)
-
+    
+    window = MyApp()
     window.show()
     try:
         sys.exit(qt_app.exec())

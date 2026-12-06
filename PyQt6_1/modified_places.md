@@ -24,7 +24,9 @@ class AccountingController:
 研判window的作用應該是讓你可以在沒有.ui的時候用自己的，屬於測試資料的用途，最終版不會用到，所以我改成
 
 ```python
+class MyApp(QMainWindow):
     def __init__(self):
+        super().__init__()
         """控制器初始化：依序綁定元件、建立表格、連接事件訊號並載入初始查詢資料"""
         uic.loadUi(UI_DIR,self)
 
