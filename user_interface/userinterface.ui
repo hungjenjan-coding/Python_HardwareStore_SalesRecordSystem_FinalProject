@@ -71,6 +71,9 @@ QHeaderView::section {
 	color: #FFFFFF
 }</string>
         </property>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
+        </property>
         <property name="dragEnabled">
          <bool>true</bool>
         </property>
@@ -385,6 +388,8 @@ QHeaderView::section {
     padding: 6px;
 	color: #FFFFFF
 }</string>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
         <property name="dragEnabled">
          <bool>true</bool>
@@ -485,8 +490,8 @@ color: #FFFFFF</string>
          <rect>
           <x>60</x>
           <y>20</y>
-          <width>191</width>
-          <height>31</height>
+          <width>150</width>
+          <height>30</height>
          </rect>
         </property>
         <property name="styleSheet">
@@ -720,6 +725,9 @@ QHeaderView::section {
 	color: white;
     padding: 6px;
 }</string>
+        </property>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
         <property name="dragEnabled">
          <bool>true</bool>
