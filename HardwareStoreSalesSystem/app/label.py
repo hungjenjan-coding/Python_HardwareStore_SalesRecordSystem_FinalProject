@@ -1,11 +1,10 @@
 import os
 from datetime import datetime
 from docxtpl import DocxTemplate
+from app.paths import LABEL_TEMPLATE_DIR, EXPORT_DIR
 from app.database import get_pending_labels, get_next_label_cell, mark_labels_printed
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = os.path.join(_HERE, "標籤模板.docx")   # A4，2 欄 x 6 列，每張 105 x 49.5 mm
-OUTPUT_DIR = os.path.join(_HERE, "輸出")
+
 LABELS_PER_SHEET = 12
 
 _BLANK = {"zip_code": "", "address": "", "name": ""}   # 空白標籤（模板不會印「台啟」）
@@ -31,11 +30,11 @@ def print_labels(companies, skip=0, out_name="地址標籤.docx"):
 
     rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]   # 每兩格組成一列
 
-    doc = DocxTemplate(TEMPLATE)
+    doc = DocxTemplate(LABEL_TEMPLATE_DIR)
     doc.render({"rows": rows})
 
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    out_path = os.path.join(OUTPUT_DIR, out_name)
+    
+    out_path = os.path.join(EXPORT_DIR, out_name)
     doc.save(out_path)
     return out_path
 

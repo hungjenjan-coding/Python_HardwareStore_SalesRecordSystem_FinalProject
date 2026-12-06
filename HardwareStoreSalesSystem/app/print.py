@@ -1,15 +1,9 @@
 import os
 from datetime import datetime
-
 from docxtpl import DocxTemplate
-
+from app.paths import EXPORT_DIR,INVOICE_TEMPLATE_DIR
 from app.models import AllQuotesCurrentPeriod
 from app.database import get_company, enqueue_label
-
-_HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = os.path.join(_HERE, "請款單模板.docx")   # 用 .py 所在位置組路徑，不受執行位置影響
-OUTPUT_DIR = os.path.join(_HERE, "輸出")
-
 
 def _to_date(s):
     """'YYYY-MM-DD' 字串 -> datetime"""
@@ -19,7 +13,6 @@ def _to_date(s):
 def _fmt(n):
     """數字加千分位，如 12345 -> '12,345'"""
     return f"{n:,}"
-
 
 def split_by_cycles(quotes, cycle_starts):
     """
@@ -94,12 +87,11 @@ def print_invoice(quotes, cycles_str):
     periods = split_by_cycles(quotes, cycles_str)
     data = build_data(company, periods)
 
-    doc = DocxTemplate(TEMPLATE)
+    doc = DocxTemplate(INVOICE_TEMPLATE_DIR)
     doc.render(data)
 
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
     month = periods[-1].month_name.strip()
-    out_path = os.path.join(OUTPUT_DIR, f"請款單_{company.company_id}_{month}月.docx")
+    out_path = os.path.join(EXPORT_DIR, f"請款單_{company.name}_{month}月.docx")
     doc.save(out_path)
     return out_path
 
