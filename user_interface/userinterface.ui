@@ -398,6 +398,7 @@ QHeaderView::section {
     padding: 6px;
 	color: #FFFFFF
 }</string>
+    </property>
         <property name="horizontalScrollBarPolicy">
          <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
