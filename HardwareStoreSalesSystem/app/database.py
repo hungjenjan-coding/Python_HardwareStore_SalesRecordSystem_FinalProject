@@ -22,21 +22,9 @@
     3. test_database.py 裡的 import 也改成 app.database / app.models
 """
 
-import os
-import sys
 import sqlite3
 from app.models import Company, Item, Quote
 from app.paths import DB_PATH
-
-
-''' 合併前的路徑處理
-_HERE = os.path.dirname(os.path.abspath(__file__))
-# models.py 目前放在 reference/ 資料夾，先把那裡加進搜尋路徑才 import 得到
-sys.path.append(os.path.join(_HERE, "..", "reference"))
-from models import Company, Item, Quote
-# 固定放在這個檔案旁邊，不管從哪個資料夾執行都是同一個資料庫
-DB_PATH = os.path.join(_HERE, "shop.db")
-'''
 
 # 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
 # 「銑」音同「顯」，但店裡都念「洗」
@@ -63,7 +51,7 @@ def get_connection():
 
 def init_db():
     """
-    建立專案需要的 4 張表。表已經存在就跳過，所以重複執行也沒關係。
+    建立專案需要的 6 張表。表已經存在就跳過，所以重複執行也沒關係。
     品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
     conn = get_connection()
@@ -122,6 +110,25 @@ def _create_tables(conn):
     conn.execute("""
         CREATE TABLE IF NOT EXISTS item_catalog (
             item_name TEXT PRIMARY KEY NOT NULL
+        )
+    """)
+
+    # 待印標籤佇列：printed_at 是 NULL 代表還沒印
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS label_queue (
+            queue_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            printed_at TEXT,
+            FOREIGN KEY (company_id) REFERENCES companies(company_id)
+        )
+    """)
+
+    # 雜項設定（目前只有貼紙下一個空格 next_label_cell）
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY NOT NULL,
+            value TEXT
         )
     """)
 

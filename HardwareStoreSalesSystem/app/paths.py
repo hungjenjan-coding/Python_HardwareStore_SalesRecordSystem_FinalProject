@@ -13,7 +13,12 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
 UI_DIR = os.path.join(BASE_DIR, "app", "ui")
 DB_PATH = os.path.join(BASE_DIR, "shop.db")
+EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Documents", "HardwareStore匯出")
+INVOICE_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "請款單模板.docx")
+LABEL_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "標籤模板.docx")
 
+# 確保export位置存在
+os.makedirs(EXPORT_DIR, exist_ok=True)
 
 def asset_path(filename):
     """
