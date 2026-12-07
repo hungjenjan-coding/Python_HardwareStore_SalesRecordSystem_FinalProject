@@ -1,14 +1,23 @@
 import os
 from datetime import datetime
 from docxtpl import DocxTemplate
+
+#請款單用
 from app.paths import EXPORT_DIR,INVOICE_TEMPLATE_DIR
 from app.models import AllQuotesCurrentPeriod
 from app.database import get_company, enqueue_label
 
+#地址貼紙用
+from app.paths import LABEL_TEMPLATE_DIR, EXPORT_DIR
+from app.database import get_pending_labels, get_next_label_cell, mark_labels_printed
+
+# ============================================================
+# 印出請款單
+# ============================================================
+
 def _to_date(s):
     """'YYYY-MM-DD' 字串 -> datetime"""
     return datetime.strptime(s, "%Y-%m-%d")
-
 
 def _fmt(n):
     """數字加千分位，如 12345 -> '12,345'"""
@@ -104,6 +113,63 @@ def approve_invoice(company_id):
     """
     return enqueue_label(company_id)
 
+# ============================================================
+# 印出地址貼紙
+# ============================================================
+# 需要在main_window按下儲存時在那裏呼叫database.enqueue_label()
+
+LABELS_PER_SHEET = 12
+_BLANK = {"zip_code": "", "address": "", "name": ""}   # 空白標籤（模板不會印「台啟」）
+
+def print_labels(companies, skip=0, out_name="地址標籤.docx"):
+    """
+    內部使用
+    產生信封地址標籤 .docx。
+    輸入: companies = Company list
+          skip = 前面跳過幾格（貼紙用過一部分時使用，由左到右、由上到下數）
+    輸出: 產生的 .docx 路徑
+    一頁 12 張，超過自動換頁；最後不足的格子留空
+    """
+    cells = [_BLANK] * skip
+    for c in companies:
+        cells.append({
+            "zip_code": c.zip_code or "",   # 資料庫可能是 None
+            "address": c.address or "",
+            "name": c.name,
+        })
+    if len(cells) % 2:                     # 一列兩格，單數補一格空白
+        cells.append(_BLANK)
+
+    rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]   # 每兩格組成一列
+
+    doc = DocxTemplate(LABEL_TEMPLATE_DIR)
+    doc.render({"rows": rows})
+
+    
+    out_path = os.path.join(EXPORT_DIR, out_name)
+    doc.save(out_path)
+    return out_path
+
+
+def print_pending_labels():
+    """
+    批次印出佇列裡所有還沒印的標籤。
+    自動從貼紙的下一個空格開始，印完更新空格位置並標記為已印。
+    輸出: 產生的 .docx 路徑；佇列是空的回傳 None
+    """
+    pending = get_pending_labels()
+    if not pending:
+        return None
+
+    skip = get_next_label_cell()
+    companies = [c for _, c in pending]
+    stamp = datetime.now().strftime("%Y%m%d_%H%M")
+    path = print_labels(companies, skip=skip, out_name=f"地址標籤_{stamp}.docx")
+
+    next_cell = (skip + len(companies)) % LABELS_PER_SHEET   # 剛好用完一張就回到 0
+    mark_labels_printed([qid for qid, _ in pending], next_cell)
+    return path
+
 
 if __name__ == '__main__':
     from database import get_quotes_by_company
@@ -112,3 +178,6 @@ if __name__ == '__main__':
     cycles = ["2026-09-15", "2026-10-15", "2026-11-15"]
     quotes = get_quotes_by_company("2-3", start_date=cycles[0])   # 只抓第一個週期以後的單
     print(print_invoice(quotes, cycles))
+
+    path = print_pending_labels()
+    print(path if path else "沒有待印的標籤")
