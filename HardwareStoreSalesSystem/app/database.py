@@ -12,6 +12,15 @@
         "NotFound"        要修改 / 刪除的東西不存在
     查詢類：單筆查不到回傳 None，多筆查不到回傳空 list
 
+2026-12 新增（公司結算日期、收款紀錄）：
+    companies 表多一欄 settle_day：每月幾號結算（1~31），0 代表月底。
+        models.py 的 Company 沒有改，查出來的 Company 物件會多一個屬性 company.settle_day
+        （跟 Quote 的 company_name 一樣的做法）；add_company / update_company 也會讀這個屬性。
+        另外有 get_settle_day / set_settle_day 可以單獨查、改。
+    新表 payments：收款紀錄（哪家公司、哪天、收了多少），用來算還欠多少。
+        相關函式見「收款」那一段。
+    舊的 shop.db 不用刪，init_db() 會自動幫 companies 表補上 settle_day 欄位、建好 payments 表。
+
 單獨測試：在 SQLite_1/ 資料夾執行
     python database.py                       建表
     python -m unittest test_database -v      跑測試
@@ -25,6 +34,9 @@
 import sqlite3
 from app.models import Company, Item, Quote
 from app.paths import DB_PATH
+
+# 公司的結算日期存 0 代表月底（每個月天數不同，不能直接存 31）
+MONTH_END = 0
 
 # 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
 # 「銑」音同「顯」，但店裡都念「洗」
@@ -51,12 +63,14 @@ def get_connection():
 
 def init_db():
     """
-    建立專案需要的 6 張表。表已經存在就跳過，所以重複執行也沒關係。
+    建立專案需要的 7 張表。表已經存在就跳過，所以重複執行也沒關係。
+    舊版建的 shop.db 會自動補上新的欄位（見 _upgrade_tables）。
     品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
     conn = get_connection()
     try:
         _create_tables(conn)
+        _upgrade_tables(conn)
         _fill_default_catalog(conn)
         conn.commit()
     finally:
@@ -72,7 +86,9 @@ def _create_tables(conn):
             company_id TEXT PRIMARY KEY NOT NULL,
             name       TEXT NOT NULL,
             address    TEXT,
-            zip_code   TEXT
+            zip_code   TEXT,
+            -- 每月幾號結算（1~31），0 = 月底；請款單照這個切會計週期
+            settle_day INTEGER NOT NULL DEFAULT 0 CHECK (settle_day BETWEEN 0 AND 31)
         )
     """)
 
@@ -124,6 +140,19 @@ def _create_tables(conn):
         )
     """)
 
+    # 收款紀錄：公司付了多少錢。欠款 = 銷貨單金額總和 - 收款總和
+    # 金額一定是正的；退款或打錯就刪掉那筆紀錄重記
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS payments (
+            payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id TEXT NOT NULL,
+            pay_date   TEXT NOT NULL,  -- 'YYYY-MM-DD'
+            amount     INTEGER NOT NULL CHECK (amount > 0),
+            note       TEXT,
+            FOREIGN KEY (company_id) REFERENCES companies(company_id)
+        )
+    """)
+
     # 雜項設定（目前只有貼紙下一個空格 next_label_cell）
     conn.execute("""
         CREATE TABLE IF NOT EXISTS settings (
@@ -131,6 +160,19 @@ def _create_tables(conn):
             value TEXT
         )
     """)
+
+
+def _upgrade_tables(conn):
+    """
+    init_db 用的：舊版建的 shop.db 缺新欄位就補上，裡面原本的資料都不會動。
+    CREATE TABLE IF NOT EXISTS 遇到表已經存在就整個跳過，不會幫你加欄位，所以要另外處理。
+    """
+    # PRAGMA table_info 每一列是 (欄位順序, 欄位名稱, 型別, ...)，row[1] 是欄位名稱
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(companies)")]
+    if "settle_day" not in columns:
+        # 加 NOT NULL 欄位一定要給預設值，原本的公司就都是 0（月底）
+        conn.execute("ALTER TABLE companies ADD COLUMN settle_day INTEGER NOT NULL DEFAULT 0 "
+                     "CHECK (settle_day BETWEEN 0 AND 31)")
 
 
 def _fill_default_catalog(conn):
@@ -151,18 +193,36 @@ def _fill_default_catalog(conn):
 # 公司
 # ============================================================
 
+# 查公司時要拿的欄位，順序對應 _build_company
+_COMPANY_COLUMNS = "company_id, name, address, zip_code, settle_day"
+
+
+def _build_company(row):
+    """
+    內部用：一列 (company_id, name, address, zip_code, settle_day) → Company 物件。
+    Company 的建構子只有前 4 個參數，settle_day 用設定屬性的方式補上，models.py 不用改。
+    """
+    company = Company(*row[:4])
+    company.settle_day = row[4]
+    return company
+
+
 def add_company(company):
     """
     新增一家公司。
-    輸入: Company 物件
-    輸出: "Success"；編號已經存在、或編號/名稱是 None 回傳 "IntegrityError"
-          （兩種都是 IntegrityError 分不出來，UI 送出前最好先檢查名稱有沒有填）
+    輸入: Company 物件；有 company.settle_day 屬性就用它當結算日期，沒有就是月底
+    輸出: "Success"；編號已經存在、或編號/名稱是 None、
+          或 settle_day 不在 0~31 回傳 "IntegrityError"
+          （這幾種都是 IntegrityError 分不出來，UI 送出前最好先檢查）
     """
+    # getattr(物件, 屬性名稱, 預設值)：物件沒有這個屬性就拿預設值，不會報錯
+    settle_day = getattr(company, "settle_day", MONTH_END)
     conn = get_connection()
     try:
         conn.execute(
-            "INSERT INTO companies (company_id, name, address, zip_code) VALUES (?, ?, ?, ?)",
-            (company.company_id, company.name, company.address, company.zip_code)
+            "INSERT INTO companies (company_id, name, address, zip_code, settle_day) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (company.company_id, company.name, company.address, company.zip_code, settle_day)
         )
         conn.commit()
         return "Success"
@@ -176,17 +236,17 @@ def get_company(company_id):
     """
     用編號查一家公司（給「打公司編號 → 顯示公司名稱」用）。
     輸入: 公司編號字串，如 "2-3"
-    輸出: Company 物件；查不到回傳 None
+    輸出: Company 物件（含 company.settle_day）；查不到回傳 None
     """
     conn = get_connection()
     try:
         row = conn.execute(
-            "SELECT company_id, name, address, zip_code FROM companies WHERE company_id = ?",
+            "SELECT " + _COMPANY_COLUMNS + " FROM companies WHERE company_id = ?",
             (company_id,)
         ).fetchone()
         if row is None:
             return None
-        return Company(*row)
+        return _build_company(row)
     finally:
         conn.close()
 
@@ -194,15 +254,15 @@ def get_company(company_id):
 def get_all_companies():
     """
     列出所有公司（照編號排序）。
-    輸出: Company 物件的 list；沒有資料就是空 list
+    輸出: Company 物件的 list（含 settle_day）；沒有資料就是空 list
     注意: 編號是文字，"10-1" 會排在 "2-3" 前面（照字元比）
     """
     conn = get_connection()
     try:
         rows = conn.execute(
-            "SELECT company_id, name, address, zip_code FROM companies ORDER BY company_id"
+            "SELECT " + _COMPANY_COLUMNS + " FROM companies ORDER BY company_id"
         ).fetchall()
-        return [Company(*row) for row in rows]
+        return [_build_company(row) for row in rows]
     finally:
         conn.close()
 
@@ -213,7 +273,7 @@ def get_companies_with_quotes(start_date=None, end_date=None):
     輸入: start_date / end_date 是 'YYYY-MM-DD'（含頭尾），不給就是不限
     輸出: Company 物件的 list，照編號排序；沒有就是空 list
     """
-    sql = ("SELECT company_id, name, address, zip_code FROM companies "
+    sql = ("SELECT " + _COMPANY_COLUMNS + " FROM companies "
            "WHERE company_id IN (SELECT company_id FROM sales_orders WHERE 1 = 1")
     params = []
     if start_date is not None:
@@ -226,25 +286,31 @@ def get_companies_with_quotes(start_date=None, end_date=None):
 
     conn = get_connection()
     try:
-        return [Company(*row) for row in conn.execute(sql, params).fetchall()]
+        return [_build_company(row) for row in conn.execute(sql, params).fetchall()]
     finally:
         conn.close()
 
 
 def update_company(company):
     """
-    修改一家公司的資料（名稱、地址、郵遞區號）。
+    修改一家公司的資料（名稱、地址、郵遞區號，有 settle_day 屬性的話連結算日期一起改）。
     編號 company_id 不能改，因為銷貨單都是用它指向公司。
     輸入: Company 物件（company_id 用來找人，其他欄位是新的值）
+          沒有 settle_day 屬性（例如自己 Company(...) 建的）就不動結算日期
     輸出: "Success"；編號不存在回傳 "NotFound"；
-          name 是 None 等違反限制回傳 "IntegrityError"
+          name 是 None、settle_day 不在 0~31 等違反限制回傳 "IntegrityError"
     """
+    sql = "UPDATE companies SET name = ?, address = ?, zip_code = ?"
+    params = [company.name, company.address, company.zip_code]
+    if hasattr(company, "settle_day"):
+        sql += ", settle_day = ?"
+        params.append(company.settle_day)
+    sql += " WHERE company_id = ?"
+    params.append(company.company_id)
+
     conn = get_connection()
     try:
-        cur = conn.execute(
-            "UPDATE companies SET name = ?, address = ?, zip_code = ? WHERE company_id = ?",
-            (company.name, company.address, company.zip_code, company.company_id)
-        )
+        cur = conn.execute(sql, params)
         conn.commit()
         # UPDATE 找不到人不會報錯，只會 rowcount = 0，要自己判斷
         if cur.rowcount == 0:
@@ -260,10 +326,10 @@ def update_company(company):
 def delete_company(company_id):
     """
     刪除一家公司。
-    已經有銷貨單的公司不能刪（外鍵會擋），避免會計資料憑空消失。
+    已經有銷貨單、收款紀錄或待印標籤的公司不能刪（外鍵會擋），避免會計資料憑空消失。
     輸入: 公司編號字串
     輸出: "Success"；編號不存在回傳 "NotFound"；
-          這家公司底下還有銷貨單回傳 "IntegrityError"
+          這家公司底下還有銷貨單 / 收款紀錄 / 標籤回傳 "IntegrityError"
     """
     conn = get_connection()
     try:
@@ -274,6 +340,42 @@ def delete_company(company_id):
         return "Success"
     except sqlite3.IntegrityError:
         # PRAGMA foreign_keys = ON 的效果：還有單子指著這家公司就會進到這裡
+        conn.rollback()
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def get_settle_day(company_id):
+    """
+    查一家公司的結算日期。
+    輸入: 公司編號
+    輸出: 1~31（每月幾號），MONTH_END（0）代表月底；公司不存在回傳 None
+    """
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT settle_day FROM companies WHERE company_id = ?",
+                           (company_id,)).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def set_settle_day(company_id, settle_day):
+    """
+    只改一家公司的結算日期。
+    輸入: 公司編號；settle_day 是 1~31，或 MONTH_END（0）代表月底
+    輸出: "Success"；公司不存在回傳 "NotFound"；不在 0~31 或是 None 回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        cur = conn.execute("UPDATE companies SET settle_day = ? WHERE company_id = ?",
+                           (settle_day, company_id))
+        conn.commit()
+        if cur.rowcount == 0:
+            return "NotFound"
+        return "Success"
+    except sqlite3.IntegrityError:
         conn.rollback()
         return "IntegrityError"
     finally:
@@ -509,6 +611,124 @@ def get_quotes_by_item(item_name, start_date=None, end_date=None):
 
 
 # ============================================================
+# 收款（算欠款用）
+# ============================================================
+#
+# 欠款的算法：某家公司到某天為止「銷貨單金額總和（含稅）- 收款總和」。
+# 收款不用指定是付哪一張單或哪個月，請款單那邊照「先付最舊的」自己分配。
+
+def add_payment(company_id, pay_date, amount, note=""):
+    """
+    記錄一筆收款。
+    輸入: 公司編號；pay_date 是 'YYYY-MM-DD'；amount 是正整數；note 備註（可不填）
+    輸出: "Success"；公司編號不存在、金額不是正數、或有欄位是 None 回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO payments (company_id, pay_date, amount, note) VALUES (?, ?, ?, ?)",
+            (company_id, pay_date, amount, note)
+        )
+        conn.commit()
+        return "Success"
+    except sqlite3.IntegrityError:
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def get_payments(company_id, start_date=None, end_date=None):
+    """
+    列出一家公司的收款紀錄，可以限定日期範圍（含頭尾）。
+    輸出: (payment_id, pay_date, amount, note) 的 list，照日期由舊到新；沒有就是空 list
+          （models.py 沒有收款的 class，所以跟 get_pending_labels 一樣回傳 tuple）
+    """
+    sql = ("SELECT payment_id, pay_date, amount, COALESCE(note, '') FROM payments "
+           "WHERE company_id = ?")
+    params = [company_id]
+    if start_date is not None:
+        sql += " AND pay_date >= ?"
+        params.append(start_date)
+    if end_date is not None:
+        sql += " AND pay_date <= ?"
+        params.append(end_date)
+    sql += " ORDER BY pay_date, payment_id"
+
+    conn = get_connection()
+    try:
+        return conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+
+
+def delete_payment(payment_id):
+    """
+    刪除一筆收款紀錄（打錯或退款時用）。
+    輸出: "Success"；不存在回傳 "NotFound"
+    """
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM payments WHERE payment_id = ?", (payment_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            return "NotFound"
+        return "Success"
+    finally:
+        conn.close()
+
+
+def get_total_billed(company_id, start_date=None, end_date=None):
+    """
+    一家公司在某段期間（含頭尾）銷貨單的金額總和，含稅那一列。不給日期就是全部。
+    輸出: 整數；沒有單就是 0
+    """
+    sql = ("SELECT COALESCE(SUM(i.amount), 0) FROM order_items i "
+           "JOIN sales_orders o ON i.order_id = o.order_id WHERE o.company_id = ?")
+    params = [company_id]
+    if start_date is not None:
+        sql += " AND o.order_date >= ?"
+        params.append(start_date)
+    if end_date is not None:
+        sql += " AND o.order_date <= ?"
+        params.append(end_date)
+
+    conn = get_connection()
+    try:
+        return conn.execute(sql, params).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def get_total_paid(company_id, start_date=None, end_date=None):
+    """
+    一家公司在某段期間（含頭尾）收款的總和。不給日期就是全部。
+    輸出: 整數；沒有收款就是 0
+    """
+    sql = "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE company_id = ?"
+    params = [company_id]
+    if start_date is not None:
+        sql += " AND pay_date >= ?"
+        params.append(start_date)
+    if end_date is not None:
+        sql += " AND pay_date <= ?"
+        params.append(end_date)
+
+    conn = get_connection()
+    try:
+        return conn.execute(sql, params).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def get_balance(company_id, end_date=None):
+    """
+    一家公司到 end_date（含）為止還欠多少 = 銷貨單總和 - 收款總和。不給日期就是到現在全部。
+    輸出: 整數；負數代表多付了（預收）
+    """
+    return get_total_billed(company_id, end_date=end_date) - get_total_paid(company_id, end_date=end_date)
+
+
+# ============================================================
 # 常用品名（下拉選單）
 # ============================================================
 
@@ -599,12 +819,12 @@ def get_pending_labels():
     conn = get_connection()
     try:
         rows = conn.execute(
-            """SELECT q.queue_id, c.company_id, c.name, c.address, c.zip_code
+            """SELECT q.queue_id, c.company_id, c.name, c.address, c.zip_code, c.settle_day
                FROM label_queue q JOIN companies c ON q.company_id = c.company_id
                WHERE q.printed_at IS NULL
                ORDER BY q.queue_id"""
         ).fetchall()
-        return [(row[0], Company(*row[1:])) for row in rows]
+        return [(row[0], _build_company(row[1:])) for row in rows]
     finally:
         conn.close()
 
