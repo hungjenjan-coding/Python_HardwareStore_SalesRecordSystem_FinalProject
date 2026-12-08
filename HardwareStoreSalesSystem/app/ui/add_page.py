@@ -38,11 +38,10 @@ ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]  # 品項欄位的英文屬性
 RECORD_HEADERS = ["單號", "日期", "公司編號", "公司名稱"] + ITEM_HEADERS  # 查詢交易紀錄表的欄位標題
 
 
-class MyApp(QMainWindow):
-    def __init__(self):
+class AddPage:
+    def __init__(self, window: QMainWindow):
         """主視窗初始化：載入 .ui 介面、綁定元件、建立表格、連接事件訊號並載入初始查詢資料"""
-        super().__init__()  # 呼叫 QMainWindow 父類別建構子
-        uic.loadUi(UI_DIR, self)  # 載入 Qt Designer 設計的介面到目前主視窗
+        self.window = window
 
         self._bind_widgets()  # 動作 1：從視窗中依 objectName 抓取需要的 UI 元件
         self._init_tables()  # 動作 2：設定品項表與查詢紀錄表的欄位與預設空白列
@@ -51,48 +50,31 @@ class MyApp(QMainWindow):
 
     def _bind_widgets(self):
         """從載入的視窗中，依 .ui 的 objectName 取得各個 UI 元件"""
-        self.mainpage = self.findChild(QTabWidget, "mainpage")  # 主分頁元件
+        self.window.mainpage = self.window.findChild(QTabWidget, "mainpage")  # 主分頁元件
 
-        # --- 分頁 1：新增估價單 ---
-        self.company_lineedit = self.findChild(QLineEdit, "company_lineedit")  # 公司編號輸入框
-        self.company_comboBox = self.findChild(QComboBox, "company_comboBox")  # 公司選單 / 顯示區
-        self.dateEdit = self.findChild(QDateEdit, "dateEdit")  # 估價單日期元件
+        # ---window. 分頁 1：新增估價單 ---
+        self.window.company_lineedit = self.window.findChild(QLineEdit, "company_lineedit")  # 公司編號輸入框
+        self.window.company_comboBox = self.window.findChild(QComboBox, "company_comboBox")  # 公司選單 / 顯示區
+        self.window.dateEdit = self.window.findChild(QDateEdit, "dateEdit")  # 估價單日期元件
 
-        self.additem_lineedit = self.findChild(QLineEdit, "additem_lineedit")  # 品名輸入框
-        self.additem_combobox = self.findChild(QComboBox, "additem_combobox")  # 常用品名下拉選單
-        self.OD_lineedit = self.findChild(QLineEdit, "OD_lineedit")  # 外徑輸入框
-        self.thickness_lineedit = self.findChild(QLineEdit, "thickness_lineedit")  # 厚度輸入框
-        self.angle_lineedit = self.findChild(QLineEdit, "angle_lineedit")  # 角度輸入框
-        self.ID_lineedit = self.findChild(QLineEdit, "ID_lineedit")  # 內徑輸入框
-        self.toothcount_lineedit = self.findChild(QLineEdit, "toothcount_lineedit")  # 齒數輸入框
-        self.num_lineedit = self.findChild(QLineEdit, "num_lineedit")  # 數量輸入框
-        self.unitprice_lineedit = self.findChild(QLineEdit, "unitprice_lineedit")  # 單價輸入框
-        self.unitsum_lineedit = self.findChild(QLineEdit, "unitsum_lineedit")  # 單列總額輸入框
-        self.note_lineedit = self.findChild(QLineEdit, "note_lineedit")  # 備註輸入框
-        self.add_pushbutton = self.findChild(QPushButton    , "add_pushbutton")  # 新增品項按鈕
+        self.window.additem_lineedit = self.window.findChild(QLineEdit, "additem_lineedit")  # 品名輸入框
+        self.window.additem_combobox = self.window.findChild(QComboBox, "additem_combobox")  # 常用品名下拉選單
+        self.window.OD_lineedit = self.window.findChild(QLineEdit, "OD_lineedit")  # 外徑輸入框
+        self.window.thickness_lineedit = self.window.findChild(QLineEdit, "thickness_lineedit")  # 厚度輸入框
+        self.window.angle_lineedit = self.window.findChild(QLineEdit, "angle_lineedit")  # 角度輸入框
+        self.window.ID_lineedit = self.window.findChild(QLineEdit, "ID_lineedit")  # 內徑輸入框
+        self.window.toothcount_lineedit = self.window.findChild(QLineEdit, "toothcount_lineedit")  # 齒數輸入框
+        self.window.num_lineedit = self.window.findChild(QLineEdit, "num_lineedit")  # 數量輸入框
+        self.window.unitprice_lineedit = self.window.findChild(QLineEdit, "unitprice_lineedit")  # 單價輸入框
+        self.window.unitsum_lineedit = self.window.findChild(QLineEdit, "unitsum_lineedit")  # 單列總額輸入框
+        self.window.note_lineedit = self.window.findChild(QLineEdit, "note_lineedit")  # 備註輸入框
+        self.window.add_pushbutton = self.window.findChild(QPushButton    , "add_pushbutton")  # 新增品項按鈕
 
-        self.iteminformation_table = self.findChild(QTableWidget, "iteminformation_table")  # 品項明細表格
-        self.trash_pushbutton = self.findChild(QPushButton, "trash_pushbutton")  # 刪除品項列按鈕
-        self.sum_lineedit = self.findChild(QLineEdit, "sum_lineedit")  # 整張單總金額輸入框
-        self.save_pushbutton = self.findChild(QPushButton, "save_pushbutton")  # 儲存按鈕
+        self.window.iteminformation_table = self.window.findChild(QTableWidget, "iteminformation_table")  # 品項明細表格
+        self.window.trash_pushbutton = self.window.findChild(QPushButton, "trash_pushbutton")  # 刪除品項列按鈕
+        self.window.sum_lineedit = self.window.findChild(QLineEdit, "sum_lineedit")  # 整張單總金額輸入框
+        self.window.save_pushbutton = self.window.findChild(QPushButton, "save_pushbutton")  # 儲存按鈕
 
-        # --- 分頁 2：查詢/刪除/修改交易紀錄 ---
-        self.company_lineedit_2 = self.findChild(QLineEdit, "company_lineedit_2")  # 查詢頁公司編號輸入框
-        self.company_comboBox_2 = self.findChild(QComboBox, "company_comboBox_2")  # 查詢頁公司選單
-        self.startdate_dateedit = self.findChild(QLineEdit, "startdate_dateedit")  # 查詢起始日期
-        self.enddate_dateedit = self.findChild(QLineEdit, "enddate_dateedit")  # 查詢結束日期
-        self.itemname_lineedit = self.findChild(QLineEdit, "itemname_lineedit")  # 查詢品名輸入框
-        self.search_pushbutton = self.findChild(QPushButton, "search_pushbutton")  # 查詢按鈕
-
-        self.iteminformation_table_2 = self.findChild(QTableWidget, "iteminformation_table_2")  # 交易紀錄查詢表格
-        self.trash_pushbutton_2 = self.findChild(QPushButton, "trash_pushbutton_2")  # 刪除交易紀錄按鈕
-        self.pencil_pushbutton = self.findChild(QPushButton, "pencil_pushbutton")  # 修改交易紀錄按鈕
-
-        self.amount_lineedit = self.findChild(QLineEdit, "amount_lineedit")  # 未稅金額顯示框
-        self.tax_lineedit = self.findChild(QLineEdit, "tax_lineedit")  # 稅金顯示框
-        self.total_lineedit = self.findChild(QLineEdit, "total_lineedit")  # 總計顯示框
-        self.updaterecord_pushbutton = self.findChild(QPushButton, "updaterecord_pushbutton")  # 更新交易紀錄按鈕
-        self.invoice_pushbutton = self.findChild(QPushButton, "invoice_pushbutton")  # 匯出請款單按鈕
 
     def _init_tables(self):
         """初始化品項表格與交易紀錄表格的欄位與列數"""
