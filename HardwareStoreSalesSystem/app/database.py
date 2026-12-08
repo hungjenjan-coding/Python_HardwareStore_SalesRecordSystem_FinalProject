@@ -200,10 +200,8 @@ _COMPANY_COLUMNS = "company_id, name, address, zip_code, settle_day"
 def _build_company(row):
     """
     內部用：一列 (company_id, name, address, zip_code, settle_day) → Company 物件。
-    Company 的建構子只有前 4 個參數，settle_day 用設定屬性的方式補上，models.py 不用改。
     """
-    company = Company(*row[:4])
-    company.settle_day = row[4]
+    company = Company(*row[:5])
     return company
 
 
@@ -528,9 +526,7 @@ def _get_items(conn, order_id):
 def _build_quote(conn, row):
     """內部用：把 _QUOTE_COLUMNS 查出來的一列加上品項，組成 Quote 物件（含公司名稱）。"""
     company_id, order_date, order_id, company_name = row
-    quote = Quote(company_id, order_date, _get_items(conn, order_id), order_id)
-    # 用設定屬性的方式補公司名稱，reference/models.py 舊版的 Quote 沒有 company_name 參數也能用
-    quote.company_name = company_name
+    quote = Quote(company_id, order_date,company_name, _get_items(conn, order_id), order_id)
     return quote
 
 

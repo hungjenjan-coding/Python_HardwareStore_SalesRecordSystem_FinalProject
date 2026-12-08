@@ -1,9 +1,11 @@
 class Company:
-    def __init__(self, company_id, name, address, zip_code):
+    def __init__(self, company_id, name, address, zip_code, settle_day):
         self.company_id = company_id   # 舅舅自訂的編號，如 "2-3"
         self.name = name
         self.address = address
         self.zip_code = zip_code
+        self.settle_day = settle_day
+        
 
 
 class Item:
@@ -25,9 +27,10 @@ class Item:
 
 class Quote:
     """一張銷貨單的完整內容：哪個公司、哪一天、裡面有哪些item"""
-    def __init__(self, company_id, order_date, items=None, order_id=None):
+    def __init__(self, company_id, order_date, company_name, items=None, order_id=None):
         self.company_id = company_id
         self.order_date = order_date    # 'YYYY-MM-DD'
+        self.company_name = company_name
         # 這裡不能寫成 items=[]，不然所有沒傳items，
         # 使用預設值的Quote會共用同一個list
         # 因為 item = [] 在編譯瞬間預設設好了，就不再動了
