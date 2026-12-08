@@ -6,12 +6,12 @@ PyQt6_2：第 3 頁「新增/修改/刪除公司資料」的程式
 
 畫面分左右兩塊：
     左邊「新增公司資料」
-        填公司編號、名稱、地址、郵遞區號 → 按「新增公司」→ 存進資料庫
+        填公司編號、名稱、地址、郵遞區號、結算日期 → 按「新增公司」→ 存進資料庫
     右邊「查詢/刪除公司資料」
-        填公司編號 → 按「查詢」（或按 Enter）→ 名稱、地址、郵遞區號填進下面三格
-        改下面三格 → 按「修改客戶資料」→ 存回資料庫
+        填公司編號 → 按「查詢」（或按 Enter）→ 名稱、地址、郵遞區號、結算日期填進下面
+        改下面的欄位 → 按「修改客戶資料」→ 存回資料庫
         按「清除客戶資料」→ 確認後刪掉這家公司
-            （已經有銷貨單的公司不能刪，資料庫會擋下來，避免會計資料憑空消失）
+            （已經有銷貨單或收款紀錄的公司不能刪，資料庫會擋下來，避免會計資料憑空消失）
 
 用到的 .ui 元件名稱（跟組員整理的「使用者介面變數名.pdf」第 3 頁一樣）：
     左邊：addcompanyID_lineedit、addcompanyname_lineedit、addcompanylocation_lineedit、
@@ -19,10 +19,15 @@ PyQt6_2：第 3 頁「新增/修改/刪除公司資料」的程式
     右邊：searchcompanyID_lineedit、searchcompany_pushbutton、
           editcompanyname_lineedit、editcompanylocation_lineedit、editcompanypostcode_lineedit、
           editcompany_pushbutton、deletecompany_pushbutton
+    結算日期：左邊 settle_lineedit、settle_radiobutton；右邊 settle_lineedit_2、settle_radiobutton_2
 
-還沒做：結算日期（PDF 上的 settle_lineedit、settle_radiobutton，以及右邊的 _2）。
-    現在的 .ui 還沒有這些元件，資料庫的 companies 表、models.py 的 Company 也還沒有這個欄位，
-    等組員加好之後，再照下面「新增公司」「修改」的寫法多接一格就好。
+結算日期（資料庫 companies 表的 settle_day 欄位，組員 2026-12-07 加的）：
+    存的是「每月幾號結算」，1~31；0 代表月底（每個月天數不一樣，所以月底不能直接存 31）。
+    畫面上：數字框填 1~31，或勾「月底」。勾了月底，數字框就不能填（變灰色）。
+    數字框空白、也沒勾月底 → 當作月底（跟資料庫的預設值一樣）。
+    注意：結算日期的元件只在新版 .ui（user_interface/userinterface.ui）裡有。
+        程式讀的 app/ui/userinterface.ui 如果還是舊版，就找不到這些元件，
+        這時程式會跳過結算日期，其他功能照常（修改公司時也不會動到原本的結算日期）。
 
 整合進主視窗時：
     在 MyApp.__init__ 的最後加
@@ -46,7 +51,8 @@ import sys
 
 from PyQt6 import uic
 from PyQt6.QtWidgets import (
-    QApplication, QLineEdit, QMainWindow, QMessageBox, QPushButton, QTabWidget, QWidget,
+    QApplication, QLineEdit, QMainWindow, QMessageBox, QPushButton, QRadioButton, QTabWidget,
+    QWidget,
 )
 
 # ---------- 讓 Python 找得到組長整合好的 app/ 資料夾 ----------
@@ -58,6 +64,9 @@ from app import database as db        # 之後用 db.函式名稱() 呼叫，例
 from app.models import Company
 from app.paths import ui_path         # ui_path("userinterface.ui") → .ui 檔的完整路徑
 
+# 資料庫裡「月底」存成 0（組員在 database.py 定義的 MONTH_END）
+MONTH_END = db.MONTH_END
+
 
 def text_or_none(lineedit):
     """
@@ -66,6 +75,35 @@ def text_or_none(lineedit):
     """
     text = lineedit.text().strip()
     return text if text else None
+
+
+def read_settle_day(lineedit, radiobutton):
+    """
+    讀結算日期的數字框和「月底」按鈕，換成資料庫要的數字。
+    回傳：
+        0（MONTH_END）  勾了月底，或數字框空白
+        1~31            數字框填的日期
+        None            填錯了（不是數字、或不在 1~31），呼叫的人要跳警告
+    """
+    if radiobutton.isChecked():
+        return MONTH_END
+    text = lineedit.text().strip()
+    if text == "":
+        return MONTH_END
+    # isdigit()：字串全部都是數字才是 True，例如 "15" 是、"15號"、"-1" 不是
+    if not text.isdigit() or not 1 <= int(text) <= 31:
+        return None
+    return int(text)
+
+
+def show_settle_day(lineedit, radiobutton, settle_day):
+    """把資料庫的結算日期顯示到畫面上：0 → 勾月底；1~31 → 填進數字框"""
+    if settle_day == MONTH_END:
+        radiobutton.setChecked(True)
+        lineedit.clear()
+    else:
+        radiobutton.setChecked(False)
+        lineedit.setText(str(settle_day))
 
 
 class CompanyPage:
@@ -121,6 +159,14 @@ class CompanyPage:
         if missing:
             raise RuntimeError(f".ui 裡找不到這些元件（名字可能被改了）：{missing}")
 
+        # 結算日期（只有新版 .ui 有，所以放在上面的檢查之後；找不到就是 None，程式會跳過）
+        self.settle_lineedit = w.findChild(QLineEdit, "settle_lineedit")
+        self.settle_radiobutton = w.findChild(QRadioButton, "settle_radiobutton")
+        self.settle_lineedit_2 = w.findChild(QLineEdit, "settle_lineedit_2")
+        self.settle_radiobutton_2 = w.findChild(QRadioButton, "settle_radiobutton_2")
+        self.has_settle = None not in (self.settle_lineedit, self.settle_radiobutton,
+                                       self.settle_lineedit_2, self.settle_radiobutton_2)
+
     def _connect_signals(self):
         """
         把使用者的動作接到處理函式：
@@ -137,6 +183,17 @@ class CompanyPage:
         self.editcompany_pushbutton.clicked.connect(self.edit_company)
         self.deletecompany_pushbutton.clicked.connect(self.delete_company)
 
+        if self.has_settle:
+            for lineedit, radiobutton in ((self.settle_lineedit, self.settle_radiobutton),
+                                          (self.settle_lineedit_2, self.settle_radiobutton_2)):
+                # 單選鈕（radio button）預設「按了就取消不掉」，因為它是要跟同組的其他鈕互斥的。
+                # 這裡只有一顆「月底」，要能勾也能取消，所以關掉互斥（autoExclusive）。
+                radiobutton.setAutoExclusive(False)
+                lineedit.setPlaceholderText("1~31")   # 框裡的灰色提示字
+                # 勾了月底 → 數字框變灰色不能填。toggled 會把「現在有沒有勾」傳進來。
+                # lambda 裡的 le=lineedit 是把這一輪的 lineedit 先記住，不然兩顆鈕都會接到最後一個框。
+                radiobutton.toggled.connect(lambda checked, le=lineedit: le.setEnabled(not checked))
+
     # ---------- 左邊：新增公司 ----------
 
     def add_company(self):
@@ -152,6 +209,13 @@ class CompanyPage:
         company = Company(company_id, name,
                           text_or_none(self.addcompanylocation_lineedit),
                           text_or_none(self.addcompanypostcode_lineedit))
+        if self.has_settle:
+            settle_day = read_settle_day(self.settle_lineedit, self.settle_radiobutton)
+            if settle_day is None:
+                QMessageBox.warning(self.window, "結算日期錯誤", "結算日期請填 1~31 的數字，或勾「月底」。")
+                return
+            # Company 本身沒有 settle_day，直接加一個屬性上去，database.py 會讀它
+            company.settle_day = settle_day
         result = db.add_company(company)   # 成功回傳 "Success"
         if result != "Success":
             # 必填都檢查過了，會失敗只剩一種可能：這個編號已經有公司在用
@@ -162,6 +226,9 @@ class CompanyPage:
         for lineedit in (self.addcompanyID_lineedit, self.addcompanyname_lineedit,
                          self.addcompanylocation_lineedit, self.addcompanypostcode_lineedit):
             lineedit.clear()
+        if self.has_settle:
+            self.settle_lineedit.clear()
+            self.settle_radiobutton.setChecked(False)
         self._notify_changed()
 
     # ---------- 右邊：查詢 / 修改 / 刪除 ----------
@@ -184,6 +251,8 @@ class CompanyPage:
         self.editcompanyname_lineedit.setText(company.name or "")
         self.editcompanylocation_lineedit.setText(company.address or "")
         self.editcompanypostcode_lineedit.setText(company.zip_code or "")
+        if self.has_settle:
+            show_settle_day(self.settle_lineedit_2, self.settle_radiobutton_2, company.settle_day)
 
     def _on_search_id_changed(self, text):
         """
@@ -194,7 +263,7 @@ class CompanyPage:
             self._clear_edit_fields()
 
     def edit_company(self):
-        """按「修改客戶資料」時呼叫：把右邊三格的內容存回資料庫（公司編號不能改）"""
+        """按「修改客戶資料」時呼叫：把右邊的內容存回資料庫（公司編號不能改）"""
         if self.current_company_id is None:
             QMessageBox.information(self.window, "還沒查詢", "請先輸入公司編號並按「查詢」，再修改。")
             return
@@ -206,6 +275,13 @@ class CompanyPage:
         company = Company(self.current_company_id, name,
                           text_or_none(self.editcompanylocation_lineedit),
                           text_or_none(self.editcompanypostcode_lineedit))
+        if self.has_settle:
+            settle_day = read_settle_day(self.settle_lineedit_2, self.settle_radiobutton_2)
+            if settle_day is None:
+                QMessageBox.warning(self.window, "結算日期錯誤", "結算日期請填 1~31 的數字，或勾「月底」。")
+                return
+            company.settle_day = settle_day
+        # 沒有 settle_day 屬性的話（舊版 .ui），database.py 不會動到原本的結算日期
         result = db.update_company(company)
         if result == "NotFound":
             QMessageBox.warning(self.window, "修改失敗", "這家公司已經不存在，可能被刪掉了。")
@@ -235,8 +311,8 @@ class CompanyPage:
         if result == "IntegrityError":
             # 資料庫的外鍵（foreign key）會擋：還有銷貨單指向這家公司，就不能刪
             QMessageBox.warning(self.window, "不能刪除",
-                                f"公司「{company_id}」已經有銷貨單，不能刪除。\n"
-                                "要刪的話，請先到第 2 頁把這家公司的單都刪掉。")
+                                f"公司「{company_id}」已經有銷貨單或收款紀錄，不能刪除。\n"
+                                "要刪的話，請先把這家公司的銷貨單（第 2 頁）和收款紀錄都刪掉。")
             return
         if result == "NotFound":
             QMessageBox.warning(self.window, "刪除失敗", "這家公司已經不存在，可能被刪掉了。")
@@ -249,11 +325,14 @@ class CompanyPage:
     # ---------- 小工具 ----------
 
     def _clear_edit_fields(self):
-        """清空右邊的名稱、地址、郵遞區號，並忘記目前查到的公司"""
+        """清空右邊的名稱、地址、郵遞區號、結算日期，並忘記目前查到的公司"""
         self.current_company_id = None
         for lineedit in (self.editcompanyname_lineedit, self.editcompanylocation_lineedit,
                          self.editcompanypostcode_lineedit):
             lineedit.clear()
+        if self.has_settle:
+            self.settle_lineedit_2.clear()
+            self.settle_radiobutton_2.setChecked(False)
 
     def _notify_changed(self):
         """公司資料變了：如果有給 on_companies_changed，就呼叫它（讓別頁的公司選單更新）"""
