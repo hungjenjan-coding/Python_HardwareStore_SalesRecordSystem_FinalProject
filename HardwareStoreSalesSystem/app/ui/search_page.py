@@ -39,7 +39,7 @@ PyQt6_2：「查詢/刪除/修改交易紀錄」分頁的「刪除、修改」�
 
 整合進主視窗時：
     在 MyApp.__init__ 的最後（a.py 的 _connect_signals、refresh_query_table 之後）加一行
-        self.transaction_page = TransactionPage(self)
+        self.transaction_page = SearchPage(self)
     一定要存成 self.xxx，不然函式結束後物件會被 Python 回收，按鈕就沒反應了。
 
 ------------------------------------------------------------
@@ -176,7 +176,7 @@ def split_tax(items):
 # 「查詢/刪除/修改交易紀錄」分頁的刪除、修改
 # ============================================================
 
-class TransactionPage:
+class SearchPage:
     """
     控制「查詢/刪除/修改交易紀錄」這一頁的刪除、修改。
     這個 class 不是畫面，畫面是 .ui；它只是「拿著畫面上的元件，決定按了要做什麼」。
@@ -543,8 +543,8 @@ class TransactionPage:
             return
 
         old = self.editing_quote
-        # Quote(公司編號, 日期, 品項 list, 單號)；有單號 update_quote 才知道要改哪一張
-        quote = Quote(old.company_id, old.order_date, items, old.order_id)
+        # Quote(公司編號, 日期, 公司名稱, 品項 list, 單號)；有單號 update_quote 才知道要改哪一張
+        quote = Quote(old.company_id, old.order_date, old.company_name, items, old.order_id)
         result = db.update_quote(quote)   # 成功回傳 "Success"，失敗回傳錯誤種類
         if result != "Success":
             QMessageBox.critical(self.window, "更新失敗", f"資料庫回傳：{result}")
@@ -625,7 +625,7 @@ def main():
     uic.loadUi(ui_path("userinterface.ui"), window)   # 把 .ui 畫好的畫面載入到 window 裡
 
     # 存在 window 身上（跟整合進主視窗時的寫法一樣），不然會被回收、按鈕沒反應
-    window.transaction_page = TransactionPage(window)
+    window.transaction_page = SearchPage(window)
 
     # 一打開就切到「查詢/刪除/修改交易紀錄」這個分頁
     tabs = window.findChild(QTabWidget, "mainpage")
@@ -636,6 +636,6 @@ def main():
 
 
 # 只有直接執行這個檔案（python b.py）時才會跑 main()；
-# 被別的檔案 import 的時候不會跑，這樣主視窗就能直接 import TransactionPage
+# 被別的檔案 import 的時候不會跑，這樣主視窗就能直接 import SearchPage
 if __name__ == "__main__":
     main()

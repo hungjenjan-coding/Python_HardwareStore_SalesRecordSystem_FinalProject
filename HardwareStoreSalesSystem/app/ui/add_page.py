@@ -264,7 +264,12 @@ class AddPage:
             QMessageBox.warning(self, "無品項資料", "請至少填寫一列品項資訊再儲存。")
             return
 
-        quote = Quote(company_id, order_date, items)  # 建立銷貨單物件
+        company = db.get_company(company_id)  # 取得公司資料（要用公司名稱）
+        if company is None:  # 公司編號尚未建檔
+            QMessageBox.warning(self, "儲存失敗", f"公司編號「{company_id}」尚未建檔。")
+            return
+
+        quote = Quote(company_id, order_date, company.name, items)  # 建立銷貨單物件
         status = db.add_quote(quote)  # 呼叫 db.add_quote 存入資料庫
 
         if status == "Success":  # 存檔成功
@@ -368,11 +373,6 @@ class AddPage:
 
         rows_to_display = []  # 準備寫入表格的列資料
         for quote in quotes:  # 逐張銷貨單展開
-            company_name = getattr(quote, "company_name", "") or ""  # 取得公司名稱
-            if not company_name:  # 若無 company_name 則向資料庫補查
-                comp = db.get_company(quote.company_id)
-                company_name = comp.name if comp else ""
-
             for item in quote.items:  # 逐一走訪單內品項
                 if item_name_kw and item_name_kw not in str(item.item_name).lower():  # 若有指定品名則篩選符合列
                     continue
@@ -381,8 +381,8 @@ class AddPage:
                     quote.order_id,
                     quote.order_date,
                     quote.company_id,
-                    company_name,
-                ] + [getattr(item, key, "") for key in ITEM_KEYS]  # 組合單頭與各品項欄位值
+                    quote.company_name,
+                ] +[getattr(item, key, "") for key in ITEM_KEYS]  # 組合單頭與各品項欄位值
                 rows_to_display.append(row_values)
 
         self.iteminformation_table_2.setRowCount(len(rows_to_display))  # 設定查詢結果表格列數
