@@ -150,12 +150,13 @@ def invoice_data(company_id, start_date, end_date):
 # ---------- A6 合併到 A4 ----------
 # 單位都是 twip（1/20 pt，Word 內部用的單位；1 公分 = 567 twip）
 # A4 = 11906 x 16838，A6 = 5953 x 8391，A4 剛好放 2 x 2 張 A6
-# 頁邊界留 5mm（印表機邊緣印不到），格子內再留 5mm，所以內容離 A6 邊緣一樣是 1 公分
+# 頁邊界留 5mm（印表機邊緣印不到），格子內再補到每張 A6 的四邊都是 1 公分（跟模板一樣）
 # 格子的分界剛好在 A4 的正中間（= A6 的邊），對折或從中間裁開就是 A6
 INVOICES_PER_SHEET = 4
 _A4_W, _A4_H = 11906, 16838
 _PAGE_MARGIN = 284
 _CELL_MARGIN = 283
+_A6_MARGIN = 567                                 # 模板的頁邊界：內容離 A6 邊緣 1 公分
 _CELL_W = _A4_W // 2 - _PAGE_MARGIN              # 5669：左右兩格的分界剛好在 A4 正中間
 _ROW_H_TOP = _A4_H // 2 - _PAGE_MARGIN           # 8135：上下兩格的分界剛好在 A4 正中間
 # 下面那一格不用頂到底，留一點位置給表格後面 Word 規定要有的段落，不然會多一頁空白
@@ -209,8 +210,15 @@ def _setup_sheet_table(table):
         _set(trPr, "w:cantSplit")
         height = _ROW_H_TOP if i % 2 == 0 else _ROW_H_BOTTOM   # 一頁兩列：上、下
         _set(trPr, "w:trHeight", val=height, hRule="exact")
-        for cell in row.cells:
+        for j, cell in enumerate(row.cells):
             cell.width = Twips(_CELL_W)
+            # 每張 A6 的內容都要離自己的四邊 1 公分（跟模板一樣）：
+            # 靠 A4 外側那邊已經有 5mm 頁邊界，格子只要再留 5mm；靠 A4 中間那邊要留滿 1 公分
+            # 下邊界一律 0（見上面的注意），所以上下只設上邊界
+            tcMar = _set(cell._tc.get_or_add_tcPr(), "w:tcMar")
+            _set(tcMar, "w:top", w=_CELL_MARGIN if i % 2 == 0 else _A6_MARGIN, type="dxa")
+            _set(tcMar, "w:left", w=_CELL_MARGIN if j == 0 else _A6_MARGIN, type="dxa")
+            _set(tcMar, "w:right", w=_A6_MARGIN if j == 0 else _CELL_MARGIN, type="dxa")
 
 
 def merge_invoices_to_a4(data_list, out_path):

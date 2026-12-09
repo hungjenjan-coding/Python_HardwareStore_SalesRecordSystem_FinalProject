@@ -659,9 +659,10 @@ class SearchPage:
         box = QMessageBox(self.window)
         box.setWindowTitle("匯出請款單")
         box.setText(f"{note}\n\n目前共 {count} 張待印（一張 A4 印 {invoice_printer.INVOICES_PER_SHEET} 張）。")
-        # 字放大：訊息 16pt、按鈕 14pt（字型跟其他按鈕一樣用微軟正黑體）
-        box.setStyleSheet("QLabel { font-size: 16pt; font-family: 'Microsoft JhengHei'; }"
-                          "QPushButton { font-size: 14pt; font-family: 'Microsoft JhengHei'; padding: 6px 16px; }")
+        # 字放大，跟 .ui 裡其他按鈕一樣用 24px 微軟正黑體
+        box.setStyleSheet("QLabel { font-size: 24px; font-family: 'Microsoft JhengHei'; }"
+                          "QPushButton { font-size: 24px; font-family: 'Microsoft JhengHei';"
+                          " min-width: 140px; min-height: 44px; }")
         print_btn = box.addButton("全部列印", QMessageBox.ButtonRole.AcceptRole)
         box.addButton("繼續累積", QMessageBox.ButtonRole.RejectRole)
         box.exec()
