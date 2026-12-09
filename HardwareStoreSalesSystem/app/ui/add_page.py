@@ -1,25 +1,29 @@
-from PyQt6 import uic
+"""
+第 1 頁「新增估價單」：填公司編號、日期、品項 → 按「儲存」存成一張銷貨單。
+
+查詢交易紀錄不是這一頁的工作（第 2 頁 search_page.py）；
+載入 .ui、各分頁之間互相通知是主視窗的工作（mainwindow.py）。
+"""
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QComboBox,
+    QDateEdit,
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QTableWidget,
-    QTabWidget,
-    QDateEdit,
-    QPushButton
+    QTableWidgetItem,
 )
 
-import database as db
-from app.models import Company, Item, Quote
-
-UI_DIR = "accounting.ui"  # Qt Designer 產出的介面檔路徑
+from app import database as db
+from app.models import Item, Quote
 
 TAX_RATE = 0.05  # 預設稅率（5%）
 TAX_NAME = "稅金"  # 稅金顯示名稱
 
-# 品項欄位：(標題, Item 的屬性名稱, 型別)；查詢頁和修改頁共用
+# 品項欄位：(標題, Item 的屬性名稱, 型別)
 ITEM_COLUMNS = [
     ("品名", "item_name", str),
     ("外徑", "outer_diameter", float),
@@ -35,49 +39,48 @@ ITEM_COLUMNS = [
 
 ITEM_HEADERS = [title for title, _, _ in ITEM_COLUMNS]  # 品項表與明細欄位的中文標題
 ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]  # 品項欄位的英文屬性名稱（與 Item 屬性一致）
-RECORD_HEADERS = ["單號", "日期", "公司編號", "公司名稱"] + ITEM_HEADERS  # 查詢交易紀錄表的欄位標題
 
 
 class AddPage:
-    def __init__(self, window: QMainWindow):
-        """主視窗初始化：載入 .ui 介面、綁定元件、建立表格、連接事件訊號並載入初始查詢資料"""
+    def __init__(self, window: QMainWindow, on_quote_saved=None):
+        """
+        window：載入 .ui 的主視窗，找元件、跳訊息框都要用
+        on_quote_saved：存好一張單之後要呼叫的函式（可以不給），由主視窗決定要通知誰
+        """
         self.window = window
+        self.on_quote_saved = on_quote_saved
 
         self._bind_widgets()  # 動作 1：從視窗中依 objectName 抓取需要的 UI 元件
-        self._init_tables()  # 動作 2：設定品項表與查詢紀錄表的欄位與預設空白列
+        self._init_tables()  # 動作 2：設定品項表的欄位與預設空白列
         self._connect_signals()  # 動作 3：將輸入框與按鈕的事件綁定到對應處理函式
-        self.refresh_query_table()  # 動作 4：啟動時向 database 查詢銷貨單並填入查詢表格
 
     def _bind_widgets(self):
-        """從載入的視窗中，依 .ui 的 objectName 取得各個 UI 元件"""
-        self.window.mainpage = self.window.findChild(QTabWidget, "mainpage")  # 主分頁元件
+        """從載入的視窗中，依 .ui 的 objectName 取得第 1 頁的 UI 元件"""
+        self.company_lineedit = self.window.findChild(QLineEdit, "company_lineedit")  # 公司編號輸入框
+        self.company_comboBox = self.window.findChild(QComboBox, "company_comboBox")  # 公司選單 / 顯示區
+        self.dateEdit = self.window.findChild(QDateEdit, "dateEdit")  # 估價單日期元件
 
-        # ---window. 分頁 1：新增估價單 ---
-        self.window.company_lineedit = self.window.findChild(QLineEdit, "company_lineedit")  # 公司編號輸入框
-        self.window.company_comboBox = self.window.findChild(QComboBox, "company_comboBox")  # 公司選單 / 顯示區
-        self.window.dateEdit = self.window.findChild(QDateEdit, "dateEdit")  # 估價單日期元件
+        self.additem_lineedit = self.window.findChild(QLineEdit, "additem_lineedit")  # 品名輸入框
+        self.additem_combobox = self.window.findChild(QComboBox, "additem_combobox")  # 常用品名下拉選單
+        self.OD_lineedit = self.window.findChild(QLineEdit, "OD_lineedit")  # 外徑輸入框
+        self.thickness_lineedit = self.window.findChild(QLineEdit, "thickness_lineedit")  # 厚度輸入框
+        self.angle_lineedit = self.window.findChild(QLineEdit, "angle_lineedit")  # 角度輸入框
+        self.ID_lineedit = self.window.findChild(QLineEdit, "ID_lineedit")  # 內徑輸入框
+        self.toothcount_lineedit = self.window.findChild(QLineEdit, "toothcount_lineedit")  # 齒數輸入框
+        self.num_lineedit = self.window.findChild(QLineEdit, "num_lineedit")  # 數量輸入框
+        self.unitprice_lineedit = self.window.findChild(QLineEdit, "unitprice_lineedit")  # 單價輸入框
+        self.unitsum_lineedit = self.window.findChild(QLineEdit, "unitsum_lineedit")  # 單列總額輸入框
+        self.note_lineedit = self.window.findChild(QLineEdit, "note_lineedit")  # 備註輸入框
+        self.add_pushbutton = self.window.findChild(QPushButton    , "add_pushbutton")  # 新增品項按鈕
 
-        self.window.additem_lineedit = self.window.findChild(QLineEdit, "additem_lineedit")  # 品名輸入框
-        self.window.additem_combobox = self.window.findChild(QComboBox, "additem_combobox")  # 常用品名下拉選單
-        self.window.OD_lineedit = self.window.findChild(QLineEdit, "OD_lineedit")  # 外徑輸入框
-        self.window.thickness_lineedit = self.window.findChild(QLineEdit, "thickness_lineedit")  # 厚度輸入框
-        self.window.angle_lineedit = self.window.findChild(QLineEdit, "angle_lineedit")  # 角度輸入框
-        self.window.ID_lineedit = self.window.findChild(QLineEdit, "ID_lineedit")  # 內徑輸入框
-        self.window.toothcount_lineedit = self.window.findChild(QLineEdit, "toothcount_lineedit")  # 齒數輸入框
-        self.window.num_lineedit = self.window.findChild(QLineEdit, "num_lineedit")  # 數量輸入框
-        self.window.unitprice_lineedit = self.window.findChild(QLineEdit, "unitprice_lineedit")  # 單價輸入框
-        self.window.unitsum_lineedit = self.window.findChild(QLineEdit, "unitsum_lineedit")  # 單列總額輸入框
-        self.window.note_lineedit = self.window.findChild(QLineEdit, "note_lineedit")  # 備註輸入框
-        self.window.add_pushbutton = self.window.findChild(QPushButton    , "add_pushbutton")  # 新增品項按鈕
-
-        self.window.iteminformation_table = self.window.findChild(QTableWidget, "iteminformation_table")  # 品項明細表格
-        self.window.trash_pushbutton = self.window.findChild(QPushButton, "trash_pushbutton")  # 刪除品項列按鈕
-        self.window.sum_lineedit = self.window.findChild(QLineEdit, "sum_lineedit")  # 整張單總金額輸入框
-        self.window.save_pushbutton = self.window.findChild(QPushButton, "save_pushbutton")  # 儲存按鈕
+        self.iteminformation_table = self.window.findChild(QTableWidget, "iteminformation_table")  # 品項明細表格
+        self.trash_pushbutton = self.window.findChild(QPushButton, "trash_pushbutton")  # 刪除品項列按鈕
+        self.sum_lineedit = self.window.findChild(QLineEdit, "sum_lineedit")  # 整張單總金額輸入框
+        self.save_pushbutton = self.window.findChild(QPushButton, "save_pushbutton")  # 儲存按鈕
 
 
     def _init_tables(self):
-        """初始化品項表格與交易紀錄表格的欄位與列數"""
+        """初始化品項表格的欄位與列數"""
         self.iteminformation_table.setColumnCount(len(ITEM_COLUMNS))  # 設定品項表共 10 欄
         self.iteminformation_table.setHorizontalHeaderLabels(ITEM_HEADERS)  # 設定品項表標題
         self.iteminformation_table.setRowCount(0)  # 先清空列數
@@ -90,10 +93,6 @@ class AddPage:
             self.additem_combobox.addItem("")  # 加入空白選項
             self.additem_combobox.addItems(db.get_catalog_items())  # 填入資料庫常用品名
 
-        self.iteminformation_table_2.setColumnCount(len(RECORD_HEADERS))  # 設定交易紀錄表欄位數
-        self.iteminformation_table_2.setHorizontalHeaderLabels(RECORD_HEADERS)  # 設定交易紀錄表標題
-        self.iteminformation_table_2.setRowCount(0)  # 初始設為 0 列
-
     def _connect_signals(self):
         """連接各元件的訊號（事件）到對應的處理函式"""
         if self.company_lineedit is not None:
@@ -102,8 +101,6 @@ class AddPage:
             self.add_pushbutton.clicked.connect(self.add_item_row)  # 按「新增」時新增一列品項
         if self.save_pushbutton is not None:
             self.save_pushbutton.clicked.connect(self.save_entry)  # 按「儲存」時建立 Quote 並存檔
-        if self.search_pushbutton is not None:
-            self.search_pushbutton.clicked.connect(self.refresh_query_table)  # 按「查詢」時篩選交易紀錄
 
     def on_company_id_changed(self, text: str):
         """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
@@ -204,15 +201,15 @@ class AddPage:
         return ""
 
     def save_entry(self):
-        """按下儲存：整理 company_id、order_date 與品項列成 Quote，呼叫 db.add_quote 並刷新查詢頁"""
+        """按下儲存：整理 company_id、order_date 與品項列成 Quote，呼叫 db.add_quote，成功後通知主視窗"""
         company_id = self.company_lineedit.text().strip() if self.company_lineedit else ""  # 取得公司編號
         order_date = self._get_order_date_str()  # 取得單據日期
 
         if not company_id:  # 檢查公司編號是否已填
-            QMessageBox.warning(self, "欄位未完整", "請先輸入「公司編號」。")
+            QMessageBox.warning(self.window, "欄位未完整", "請先輸入「公司編號」。")
             return
         if not order_date:  # 檢查日期是否有效
-            QMessageBox.warning(self, "日期未完整", "請確認「日期」欄位。")
+            QMessageBox.warning(self.window, "日期未完整", "請確認「日期」欄位。")
             return
 
         items: list[Item] = []  # 存放這張單的所有 Item 物件
@@ -261,25 +258,26 @@ class AddPage:
             items.append(item_obj)  # 加入品項清單
 
         if not items:  # 若没有任何有效品項列
-            QMessageBox.warning(self, "無品項資料", "請至少填寫一列品項資訊再儲存。")
+            QMessageBox.warning(self.window, "無品項資料", "請至少填寫一列品項資訊再儲存。")
             return
 
         company = db.get_company(company_id)  # 取得公司資料（要用公司名稱）
         if company is None:  # 公司編號尚未建檔
-            QMessageBox.warning(self, "儲存失敗", f"公司編號「{company_id}」尚未建檔。")
+            QMessageBox.warning(self.window, "儲存失敗", f"公司編號「{company_id}」尚未建檔。")
             return
 
         quote = Quote(company_id, order_date, company.name, items)  # 建立銷貨單物件
         status = db.add_quote(quote)  # 呼叫 db.add_quote 存入資料庫
 
         if status == "Success":  # 存檔成功
-            self.receive_quote_for_query(quote)  # 通知查詢頁重新整理
-            QMessageBox.information(self, "儲存成功", f"估價單（單號：{quote.order_id}）已儲存並更新交易紀錄。")
+            if self.on_quote_saved is not None:
+                self.on_quote_saved()  # 通知主視窗：有新的單（由主視窗決定要更新哪一頁）
+            QMessageBox.information(self.window, "儲存成功", f"估價單（單號：{quote.order_id}）已儲存並更新交易紀錄。")
             self.clear_entry_form()  # 清空輸入表單
         elif status == "IntegrityError":  # 違反外鍵或必填限制
-            QMessageBox.warning(self, "儲存失敗", "資料不符合限制（請確認公司編號是否已建檔，以及必填欄位是否完整）。")
+            QMessageBox.warning(self.window, "儲存失敗", "資料不符合限制（請確認公司編號是否已建檔，以及必填欄位是否完整）。")
         else:  # 其他未預期狀態
-            QMessageBox.warning(self, "儲存失敗", f"發生未預期的狀態：{status}")
+            QMessageBox.warning(self.window, "儲存失敗", f"發生未預期的狀態：{status}")
 
     def clear_entry_form(self):
         """儲存成功後，清空公司編號、品項列輸入與總金額"""
@@ -303,92 +301,3 @@ class AddPage:
 
         if self.sum_lineedit is not None:
             self.sum_lineedit.setText("0")  # 重設整張單總金額為 "0"
-
-    def receive_quote_for_query(self, quote: Quote):
-        """接收剛儲存成功的 Quote 物件，並觸發查詢交易紀錄表格重新整理"""
-        _ = quote  # 保留 quote 物件參數以供後續擴充
-        self.refresh_query_table()  # 刷新查詢交易紀錄表格
-
-    def _collect_filtered_quotes(self) -> list[Quote]:
-        """依查詢頁篩選條件（company_lineedit_2、startdate_dateedit、enddate_dateedit、itemname_lineedit）查詢 Quote"""
-        company_id = self.company_lineedit_2.text().strip() if self.company_lineedit_2 else ""  # 公司編號條件
-        item_name = self.itemname_lineedit.text().strip() if self.itemname_lineedit else ""  # 品名條件
-
-        start_date = (
-            self.startdate_dateedit.date().toString("yyyy-MM-dd")
-            if self.startdate_dateedit is not None and hasattr(self.startdate_dateedit, "date")
-            else None
-        )  # 起始日期
-        end_date = (
-            self.enddate_dateedit.date().toString("yyyy-MM-dd")
-            if self.enddate_dateedit is not None and hasattr(self.enddate_dateedit, "date")
-            else None
-        )  # 結束日期
-
-        has_date_range = start_date is not None and end_date is not None and start_date <= end_date  # 判斷日期區間是否有效
-
-        candidate_lists: list[list[Quote]] = []  # 收集各條件查詢結果
-
-        if company_id:  # 依公司編號查詢
-            candidate_lists.append(
-                db.get_quotes_by_company(
-                    company_id,
-                    start_date if has_date_range else None,
-                    end_date if has_date_range else None,
-                )
-            )
-
-        if item_name:  # 依品名查詢
-            candidate_lists.append(
-                db.get_quotes_by_item(
-                    item_name,
-                    start_date if has_date_range else None,
-                    end_date if has_date_range else None,
-                )
-            )
-
-        if not candidate_lists:  # 未填公司與品名時，依日期區間或全部查詢
-            if has_date_range:
-                return db.get_quotes_by_date(start_date, end_date)
-            return db.get_quotes_by_date()
-
-        # 多個條件同時存在時，取 order_id 交集
-        common_order_ids = {q.order_id for q in candidate_lists[0]}
-        for q_list in candidate_lists[1:]:
-            common_order_ids &= {q.order_id for q in q_list}
-
-        # 保留順序並去除重複單號
-        seen_order_ids = set()
-        result: list[Quote] = []
-        for q in candidate_lists[0]:
-            if q.order_id in common_order_ids and q.order_id not in seen_order_ids:
-                seen_order_ids.add(q.order_id)
-                result.append(q)
-        return result
-
-    def refresh_query_table(self):
-        """查詢符合條件的 Quote 清單，填入 iteminformation_table_2"""
-        quotes = self._collect_filtered_quotes()  # 取得符合篩選條件的 Quote 清單
-        item_name_kw = self.itemname_lineedit.text().strip().lower() if self.itemname_lineedit else ""  # 品名篩選關鍵字
-
-        rows_to_display = []  # 準備寫入表格的列資料
-        for quote in quotes:  # 逐張銷貨單展開
-            for item in quote.items:  # 逐一走訪單內品項
-                if item_name_kw and item_name_kw not in str(item.item_name).lower():  # 若有指定品名則篩選符合列
-                    continue
-
-                row_values = [
-                    quote.order_id,
-                    quote.order_date,
-                    quote.company_id,
-                    quote.company_name,
-                ] +[getattr(item, key, "") for key in ITEM_KEYS]  # 組合單頭與各品項欄位值
-                rows_to_display.append(row_values)
-
-        self.iteminformation_table_2.setRowCount(len(rows_to_display))  # 設定查詢結果表格列數
-        for r_idx, row_vals in enumerate(rows_to_display):  # 逐列填入表格
-            for c_idx, val in enumerate(row_vals):
-                text = "" if val is None else str(val)  # None 轉空字串
-                cell = QTableWidgetItem(text)  # 建立儲存格
-                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)  # 查詢結果設為唯讀
-                self.iteminformation_table_2.setItem(r_idx, c_idx, cell)  # 放入儲存格

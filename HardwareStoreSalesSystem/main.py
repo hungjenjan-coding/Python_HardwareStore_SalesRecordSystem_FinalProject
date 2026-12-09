@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import QApplication
 
 from app.database import init_db
 from app.paths import asset_path
-from app.ui.main_window import MyApp
+from app.ui.mainwindow import MyApp
 
 # 在我的電腦上的main的位置
 # C:\Users\hzlio\Desktop\p_SalesRecord\Python_HardwareStore_SalesRecordSystem_FinalProject\HardwareStoreSalesSystem

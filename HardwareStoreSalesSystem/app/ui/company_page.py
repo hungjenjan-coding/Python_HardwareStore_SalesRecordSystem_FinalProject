@@ -329,27 +329,3 @@ class CompanyPage:
             self.on_companies_changed()
 
 
-# ============================================================
-# 單獨執行用：只載入 .ui 並接上第 3 頁
-# ============================================================
-
-def main():
-    db.init_db()   # 第一次執行會建表，之後重複跑也沒關係
-    app = QApplication(sys.argv)   # 每個 PyQt 程式都要先建立一個 QApplication
-    window = QMainWindow()
-    uic.loadUi(ui_path("userinterface.ui"), window)   # 把 .ui 畫好的畫面載入到 window 裡
-
-    # 存在 window 身上（跟整合進主視窗時的寫法一樣），不然會被回收、按鈕沒反應
-    window.company_page = CompanyPage(window)
-
-    # 一打開就切到「新增/修改/刪除公司資料」這個分頁
-    tabs = window.findChild(QTabWidget, "mainpage")
-    tabs.setCurrentWidget(window.findChild(QWidget, "companyinformation"))
-
-    window.show()                  # 視窗建好後要 show() 才會出現
-    sys.exit(app.exec())           # app.exec() 開始等使用者操作，直到視窗被關掉
-
-
-# 只有直接執行這個檔案時才會跑 main()；被主視窗 import 的時候不會跑
-if __name__ == "__main__":
-    main()

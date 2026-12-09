@@ -1,19 +1,64 @@
 from PyQt6 import uic
-from PyQt6.QtWidgets import QMainWindow
-from app.paths import UI_DIR
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QFrame, QMainWindow, QScrollArea
+from app.paths import ui_path
 from app.ui.company_page import CompanyPage
 from app.ui.add_page import AddPage
 from app.ui.search_page import SearchPage
 
 
 class MyApp(QMainWindow):
+    """
+    主視窗：載入 .ui，建立三個分頁物件，並負責分頁之間的互相通知。
+    每個分頁只管自己那一頁；「A 頁做完事要讓 B 頁更新」這種跨頁的事在這裡接。
+    """
+
     def __init__(self):
-        """主視窗初始化：載入 .ui 介面、綁定元件、建立表格、連接事件訊號並載入初始查詢資料"""
         super().__init__()  # 呼叫 QMainWindow 父類別建構子
-        uic.loadUi(UI_DIR, self)  # 載入 Qt Designer 設計的介面到目前主視窗
+        uic.loadUi(ui_path("userinterface.ui"), self)  # 載入 Qt Designer 設計的介面到目前主視窗
+        # loadUi 之後，.ui 裡每個元件都會變成 self.objectName，例如分頁元件是 self.mainpage
 
-        self.companypage = CompanyPage(self)
-        self.addpage = AddPage(self)
+        # 一定要存成 self.xxx，不然函式結束後物件會被 Python 回收，按鈕就沒反應了。
+        # 查詢頁先建，因為另外兩頁都要通知它
         self.searchpage = SearchPage(self)
+        # 新增估價單之後 → 第 2 頁的交易紀錄重新查詢
+        self.addpage = AddPage(self, on_quote_saved=self.searchpage.refresh_query_table)
+        # 公司資料變了之後 → 第 2 頁的公司下拉選單重新載入
+        self.companypage = CompanyPage(self, on_companies_changed=self.searchpage.reload_companies)
 
-        
+        # 放在建好分頁之後：分頁可能會調整元件大小（例如查詢頁會把表格拉高）
+        self._fit_to_screen()
+
+    def _fit_to_screen(self):
+        """
+        讓視窗在 Windows 顯示比例 150%、200% 時也看得到每個角落。
+
+        問題：.ui 裡分頁內的元件是用固定座標擺的，視窗又固定 1408×881。
+            Windows 調成 200% 時，PyQt 會把整個畫面放大兩倍，螢幕放不下，角落就跑出去了。
+        做法：
+            1. 每個分頁的最小尺寸 = 裡面元件佔的範圍，元件就不會被擠掉或切掉
+            2. 整個畫面包進捲動區（QScrollArea），視窗比內容小的時候出現捲軸
+            3. 視窗開啟時，原本的大小放得下就用原本的，放不下就直接最大化
+        """
+        # 1. 分頁最小尺寸：childrenRect() 是「所有子元件合起來的範圍」，右下角再留一點邊
+        margin = 10
+        for i in range(self.mainpage.count()):
+            page = self.mainpage.widget(i)
+            rect = page.childrenRect()
+            page.setMinimumSize(rect.right() + margin, rect.bottom() + margin)
+
+        # 2. 把原本的中央元件拿出來，放進捲動區，再把捲動區設成新的中央元件
+        content = self.takeCentralWidget()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)          # 視窗比內容大時，內容跟著撐滿
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(content)
+        self.setCentralWidget(scroll)
+
+        # 3. 視窗大小配合螢幕（availableGeometry 是扣掉工作列之後的可用範圍，已經算進顯示比例）
+        available = self.screen().availableGeometry()
+        title_bar = 40   # 標題列的高度不算在視窗大小裡，預留一點
+        if self.width() <= available.width() and self.height() + title_bar <= available.height():
+            self.move(available.center() - self.rect().center())   # 放得下：置中
+        else:
+            self.setWindowState(Qt.WindowState.WindowMaximized)    # 放不下：最大化

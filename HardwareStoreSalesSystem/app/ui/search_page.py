@@ -1,35 +1,32 @@
 """
-PyQt6_2：「查詢/刪除/修改交易紀錄」分頁的「刪除、修改」部分
+第 2 頁「查詢/刪除/修改交易紀錄」
 
 畫面是組員用 Qt Designer 畫好的 HardwareStoreSalesSystem/app/ui/userinterface.ui，
 這個檔案不畫畫面，只負責「按了會做什麼」：用元件的名字找到元件，再把按鈕接到函式。
 
-這一頁的分工：
-    查詢 → 組員的 PyQt6_1/a.py 負責（refresh_query_table：按「查詢」把結果填進表格）
-    刪除、修改、金額/稅/總計 → 這個檔案負責
-這個檔案不再做一次查詢；刪除或修改完要重新整理表格時，
-就幫使用者按一下「查詢」按鈕（search_pushbutton.click()），讓 a.py 的查詢去更新表格。
-
 這個檔案做的事：
+    查詢：依公司編號、日期區間、品名查詢，按「查詢」（search_pushbutton）→ 結果填進表格
+          （refresh_query_table；刪除、修改完也會自己重新查詢）
     刪除：點選一列，按 🗑️（trash_pushbutton_2）→ 刪掉那一列所屬的整張單
     修改：點選一列，按 ✏️（pencil_pushbutton）→ 表格只剩那張單、可以直接改，
           改完按「更新交易紀錄」（updaterecord_pushbutton）存進資料庫；
           改到一半想放棄，再按一次 ✏️
     金額：點選一列 → 下方顯示那一列所屬那張單的 金額 / 稅 / 總計
     公司：公司編號框（company_lineedit_2）和下拉選單（company_comboBox_2）互相連動
-          （a.py 的查詢只讀編號框，沒有用到下拉選單，所以由這裡負責）
+          （查詢只讀編號框，下拉選單選了會把編號填進編號框）
     日期：結束日期（enddate_dateedit）預設改成今天
           （.ui 裡開始、結束日期都是 2000/1/1，不改的話查詢只會查到 2000/1/1 那天的單）
 
-靠 a.py 查詢結果表格裡的「單號」欄，知道每一列是哪一張單。
-所以表格一定要有標題叫「單號」的欄位（a.py 的 RECORD_HEADERS 第一欄就是）。
+靠查詢結果表格裡的「單號」欄，知道每一列是哪一張單（QUERY_HEADERS 第一欄就是）。
 
 用到的 .ui 元件名稱（如果組員改了 .ui 的名字，只要改 _find_widgets() 那一段）：
     page2title_text         頁面標題（修改中會顯示單號）
     company_lineedit_2      公司編號輸入框
     company_comboBox_2      公司下拉選單
+    startdate_dateedit      開始日期
     enddate_dateedit        結束日期
-    search_pushbutton       查詢（a.py 接的；這裡只在需要更新表格時幫忙按）
+    itemname_lineedit       品名
+    search_pushbutton       查詢
     iteminformation_table_2 結果表格
     trash_pushbutton_2      刪除
     pencil_pushbutton       修改
@@ -37,10 +34,10 @@ PyQt6_2：「查詢/刪除/修改交易紀錄」分頁的「刪除、修改」�
     amount_lineedit / tax_lineedit / total_lineedit  金額 / 稅 / 總計
     invoice_pushbutton      匯出請款單 → 不是這個檔案負責，沒有接
 
-整合進主視窗時：
-    在 MyApp.__init__ 的最後（a.py 的 _connect_signals、refresh_query_table 之後）加一行
-        self.transaction_page = SearchPage(self)
+整合進主視窗（mainwindow.py）：
+    self.searchpage = SearchPage(self)
     一定要存成 self.xxx，不然函式結束後物件會被 Python 回收，按鈕就沒反應了。
+    別頁要讓這頁更新時，由主視窗呼叫 self.searchpage.refresh_query_table()。
 
 ------------------------------------------------------------
 看這個檔案前，先懂 PyQt 的 3 個基本觀念
@@ -58,7 +55,7 @@ PyQt6_2：「查詢/刪除/修改交易紀錄」分頁的「刪除、修改」�
    用 訊號.connect(函式) 接起來，訊號一發出那個函式就會被呼叫。
        self.trash_pushbutton_2.clicked.connect(self.delete_order)  → 按 🗑️ 就執行 self.delete_order()
    同一個按鈕可以接很多個函式，按一次全部都會跑；
-   所以「查詢」只讓 a.py 接，這裡不接，才不會按一次查詢跑兩份程式。
+   所以「查詢」按鈕只在這裡接一次，別的檔案不要再接，不然按一次會查兩次。
 """
 
 import os
@@ -73,7 +70,7 @@ from PyQt6.QtWidgets import (
 )
 
 # ---------- 讓 Python 找得到組長整合好的 app/ 資料夾 ----------
-# b.py 在 PyQt6_2/，app/ 在 HardwareStoreSalesSystem/ 裡面。
+# 這個檔案原本在 PyQt6_2/，app/ 在 HardwareStoreSalesSystem/ 裡面。
 # 把 HardwareStoreSalesSystem/ 加進搜尋清單（sys.path），才能 from app import ...
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(_HERE, "..", "HardwareStoreSalesSystem"))
@@ -88,7 +85,7 @@ from app.paths import ui_path         # ui_path("userinterface.ui") → .ui 檔�
 
 TAX_RATE = 0.05     # 營業稅 5%
 
-# a.py 查詢結果表格裡，「單號」那一欄的標題。用標題找欄位，a.py 調整欄位順序也不會壞
+# 查詢結果表格裡，「單號」那一欄的標題。用標題找欄位，之後調整欄位順序也不會壞
 ORDER_ID_HEADER = "單號"
 
 # 修改狀態下，表格的欄位（跟 .ui 裡設計的欄位一樣）：
@@ -107,6 +104,17 @@ ITEM_COLUMNS = [
     ("總額", "amount", int),
 ]
 EDIT_HEADERS = [title for title, _attr, _kind in ITEM_COLUMNS] + ["日期"]
+
+# 查詢狀態下，表格的欄位：單頭 4 欄（在 Quote 物件上）+ 品項欄位 + 備註（在 Item 物件上）
+QUOTE_COLUMNS = [
+    (ORDER_ID_HEADER, "order_id"),
+    ("日期", "order_date"),
+    ("公司編號", "company_id"),
+    ("公司名稱", "company_name"),
+]
+QUERY_ITEM_ATTRS = [attr for _title, attr, _kind in ITEM_COLUMNS] + ["note"]
+QUERY_HEADERS = ([title for title, _attr in QUOTE_COLUMNS]
+                 + [title for title, _attr, _kind in ITEM_COLUMNS] + ["備註"])
 
 # 幾個常用到的欄位是第幾欄（從 0 開始數），取名字是為了不要在程式裡寫看不懂的 6、7、8
 COL_NAME = 0     # 品名
@@ -178,11 +186,11 @@ def split_tax(items):
 
 class SearchPage:
     """
-    控制「查詢/刪除/修改交易紀錄」這一頁的刪除、修改。
+    控制「查詢/刪除/修改交易紀錄」這一頁的查詢、刪除、修改。
     這個 class 不是畫面，畫面是 .ui；它只是「拿著畫面上的元件，決定按了要做什麼」。
 
     這一頁有兩種狀態：
-        查詢狀態（平常）：表格是 a.py 查出來的結果，只能看不能改
+        查詢狀態（平常）：表格是 refresh_query_table 查出來的結果，只能看不能改
         修改狀態（按 ✏️ 之後）：表格暫時換成那一張單的品項，可以直接改格子
     用 self.editing_quote 分辨：None = 查詢狀態；是 Quote 物件 = 正在修改那張單
     """
@@ -192,9 +200,6 @@ class SearchPage:
 
         # 修改狀態下正在改的那張單（Quote 物件）；None 代表不是修改狀態
         self.editing_quote = None
-
-        # 進入修改狀態前，先記住 a.py 設定的表格欄位標題，離開修改狀態時改回去
-        self.query_headers = []
 
         # _updating 是一個「程式正在自己改表格，先別管」的旗子。
         # 原因：表格的格子一被改就會發出 itemChanged 訊號 → 觸發重算總額，
@@ -206,8 +211,7 @@ class SearchPage:
         self._find_widgets()      # 1. 用名字找出 .ui 裡這一頁的元件
         self._setup_widgets()     # 2. 設定元件的初始狀態（公司選單、結束日期、表格）
         self._connect_signals()   # 3. 把按鈕、輸入框接到對應的函式
-        # 4. 結束日期改成今天了，幫忙按一次「查詢」，讓 a.py 用正確的日期重新查
-        self.search_pushbutton.click()
+        self.refresh_query_table()   # 4. 一打開就先查一次（結束日期已經改成今天）
 
     # ---------- 初始化 ----------
 
@@ -224,7 +228,9 @@ class SearchPage:
         self.page2title_text = w.findChild(QLabel, "page2title_text")
         self.company_lineedit_2 = w.findChild(QLineEdit, "company_lineedit_2")
         self.company_comboBox_2 = w.findChild(QComboBox, "company_comboBox_2")
+        self.startdate_dateedit = w.findChild(QDateEdit, "startdate_dateedit")
         self.enddate_dateedit = w.findChild(QDateEdit, "enddate_dateedit")
+        self.itemname_lineedit = w.findChild(QLineEdit, "itemname_lineedit")
         self.search_pushbutton = w.findChild(QPushButton, "search_pushbutton")
 
         self.iteminformation_table_2 = w.findChild(QTableWidget, "iteminformation_table_2")
@@ -253,6 +259,8 @@ class SearchPage:
 
         # 表格：點一下就選整列，一次只能選一列（刪除、修改都是針對選到的那一列）
         table = self.iteminformation_table_2
+        table.setColumnCount(len(QUERY_HEADERS))
+        table.setHorizontalHeaderLabels(QUERY_HEADERS)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
 
@@ -267,8 +275,9 @@ class SearchPage:
 
     def _connect_signals(self):
         """
-        把使用者的動作接到處理函式（「查詢」按鈕是 a.py 接的，這裡不接）：
-            打公司編號        → _on_company_typed（下拉選單跟著選到那家公司）
+        把使用者的動作接到處理函式：
+            按「查詢」        → refresh_query_table
+            打公司編號       → _on_company_typed（下拉選單跟著選到那家公司）
             選下拉選單        → _on_company_picked（編號框跟著填入編號）
             點選表格某一列    → _on_selection_changed（下方顯示那張單的金額）
             表格某格被改      → _on_item_changed（修改狀態下自動算總額）
@@ -276,6 +285,7 @@ class SearchPage:
             按 ✏️            → toggle_edit（開始修改 / 放棄修改）
             按「更新交易紀錄」→ save_edit
         """
+        self.search_pushbutton.clicked.connect(self.refresh_query_table)
         self.company_lineedit_2.textChanged.connect(self._on_company_typed)
         self.company_comboBox_2.currentIndexChanged.connect(self._on_company_picked)
         self.iteminformation_table_2.itemSelectionChanged.connect(self._on_selection_changed)
@@ -317,7 +327,68 @@ class SearchPage:
         self.company_lineedit_2.setText(company_id or "")
         self.company_lineedit_2.blockSignals(False)
 
-    # ---------- 讀 a.py 的查詢結果 ----------
+    # ---------- 查詢 ----------
+
+    def _collect_filtered_quotes(self):
+        """
+        依公司編號、日期區間、品名三個條件查詢，回傳 Quote 物件的 list。
+        日期：開始 > 結束時當作沒有限定日期。
+        同時填了公司和品名時，取兩邊都有的單（用單號取交集）。
+        """
+        company_id = self.company_lineedit_2.text().strip()
+        item_name = self.itemname_lineedit.text().strip()
+        start_date = self.startdate_dateedit.date().toString("yyyy-MM-dd")
+        end_date = self.enddate_dateedit.date().toString("yyyy-MM-dd")
+        if start_date > end_date:
+            start_date = end_date = None
+
+        candidate_lists = []      # 每個條件各自查出來的結果
+        if company_id:
+            candidate_lists.append(db.get_quotes_by_company(company_id, start_date, end_date))
+        if item_name:
+            candidate_lists.append(db.get_quotes_by_item(item_name, start_date, end_date))
+        if not candidate_lists:   # 沒填公司也沒填品名：只看日期
+            return db.get_quotes_by_date(start_date, end_date)
+
+        # 多個條件時取單號交集；照第一個結果的順序，並去掉重複的單
+        common_ids = set.intersection(*({q.order_id for q in quotes} for quotes in candidate_lists))
+        result, seen = [], set()
+        for q in candidate_lists[0]:
+            if q.order_id in common_ids and q.order_id not in seen:
+                seen.add(q.order_id)
+                result.append(q)
+        return result
+
+    def refresh_query_table(self):
+        """
+        按「查詢」時呼叫：查出符合條件的單，每個品項一列填進結果表格。
+        有填品名的話，只顯示品名符合的那幾列（同一張單其他品項不顯示）。
+        修改狀態下不查，避免把改到一半的表格蓋掉。
+        """
+        if self.editing_quote is not None:
+            return
+        keyword = self.itemname_lineedit.text().strip().lower()
+
+        rows = []
+        for quote in self._collect_filtered_quotes():
+            head = [getattr(quote, attr) for _title, attr in QUOTE_COLUMNS]
+            for item in quote.items:
+                if keyword and keyword not in str(item.item_name).lower():
+                    continue
+                rows.append(head + [getattr(item, attr) for attr in QUERY_ITEM_ATTRS])
+
+        table = self.iteminformation_table_2
+        self._updating = True
+        table.setRowCount(len(rows))
+        for r, values in enumerate(rows):
+            for c, value in enumerate(values):
+                cell = QTableWidgetItem(show_number(value))
+                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)   # 查詢結果唯讀
+                table.setItem(r, c, cell)
+        self._updating = False
+        self._clear_totals()
+
+    # ---------- 讀查詢結果 ----------
 
     def _order_id_column(self):
         """找出查詢結果表格裡「單號」是第幾欄；找不到回傳 None"""
@@ -395,7 +466,7 @@ class SearchPage:
             QMessageBox.critical(self.window, "刪除失敗", f"資料庫回傳：{result}")
             return
         QMessageBox.information(self.window, "已刪除", f"單號 {quote.order_id} 已刪除。")
-        self._end_edit()   # 離開修改狀態（如果是），並請 a.py 重新查詢
+        self._end_edit()   # 離開修改狀態（如果是），並重新查詢
 
     # ---------- 修改 ----------
 
@@ -417,7 +488,7 @@ class SearchPage:
     def start_edit(self):
         """
         進入修改狀態：表格暫時換成那張單的品項（欄位照 .ui 的設計），可以直接點兩下格子修改。
-        查詢按鈕先停用，因為 a.py 的查詢會把表格換回查詢結果，改到一半的東西就不見了。
+        查詢按鈕先停用，因為查詢會把表格換回查詢結果，改到一半的東西就不見了。
         """
         order_id = self._selected_order_id()
         if order_id is None:
@@ -426,13 +497,10 @@ class SearchPage:
         quote = db.get_quote(order_id)
         if quote is None:
             QMessageBox.warning(self.window, "找不到", "這張單已經不存在，可能被刪掉了。")
-            self.search_pushbutton.click()
+            self.refresh_query_table()
             return
 
         table = self.iteminformation_table_2
-        # 記住 a.py 設定的欄位標題，離開修改狀態時改回去
-        self.query_headers = [table.horizontalHeaderItem(c).text() if table.horizontalHeaderItem(c) else ""
-                              for c in range(table.columnCount())]
         self.editing_quote = quote
 
         self._updating = True
@@ -529,7 +597,7 @@ class SearchPage:
         按「更新交易紀錄」時呼叫：
             1. 把表格轉成 Item list，順便檢查有沒有填錯
             2. 組成 Quote，交給 db.update_quote() 存進資料庫
-            3. 回到查詢狀態，請 a.py 重新查詢
+            3. 回到查詢狀態，重新查詢
         """
         if self.editing_quote is None:
             QMessageBox.information(self.window, "還沒選要改的單",
@@ -589,22 +657,21 @@ class SearchPage:
 
     def _end_edit(self):
         """
-        回到查詢狀態：標題、表格欄位改回 a.py 的樣子，查詢按鈕恢復可以按，
-        再幫忙按一下「查詢」，讓 a.py 重新查詢、更新表格。
+        回到查詢狀態：標題、表格欄位改回查詢的樣子，查詢按鈕恢復可以按，再重新查詢。
         """
         table = self.iteminformation_table_2
         if self.editing_quote is not None:
             self.editing_quote = None
             self._updating = True
             table.setRowCount(0)
-            table.setColumnCount(len(self.query_headers))
-            table.setHorizontalHeaderLabels(self.query_headers)
+            table.setColumnCount(len(QUERY_HEADERS))
+            table.setHorizontalHeaderLabels(QUERY_HEADERS)
+            table.setVerticalHeaderLabels([])   # 列標題改回預設的 1、2、3…
             table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
             self._updating = False
             self.page2title_text.setText(self.original_title)
             self.search_pushbutton.setEnabled(True)
-        self._clear_totals()
-        self.search_pushbutton.click()
+        self.refresh_query_table()   # 裡面會清空下方的金額 / 稅 / 總計
 
     def _text(self, row, col):
         """拿第 row 列、第 col 欄的文字（已經去掉前後空白）"""
@@ -613,9 +680,8 @@ class SearchPage:
 
 
 # ============================================================
-# 單獨執行用：只載入 .ui 並接上這個檔案的功能
-# 查詢是 a.py 負責的，單獨執行時沒有接查詢，表格會是空的；
-# 要測完整流程，請整合進主視窗後執行 HardwareStoreSalesSystem/main.py
+# 單獨執行用：只載入 .ui 並接上這一頁的功能
+# 要測完整流程（新增估價單後這頁自動更新），請執行 HardwareStoreSalesSystem/main.py
 # ============================================================
 
 def main():
@@ -635,7 +701,7 @@ def main():
     sys.exit(app.exec())           # app.exec() 開始等使用者操作，直到視窗被關掉
 
 
-# 只有直接執行這個檔案（python b.py）時才會跑 main()；
+# 只有直接執行這個檔案（python -m app.ui.search_page）時才會跑 main()；
 # 被別的檔案 import 的時候不會跑，這樣主視窗就能直接 import SearchPage
 if __name__ == "__main__":
     main()

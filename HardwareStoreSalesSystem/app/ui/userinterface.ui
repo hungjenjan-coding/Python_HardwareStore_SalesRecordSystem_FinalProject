@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>1408</width>
-    <height>750</height>
+    <height>881</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -70,6 +70,9 @@ QHeaderView::section {
     padding: 6px;
 	color: #FFFFFF
 }</string>
+        </property>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
         <property name="dragEnabled">
          <bool>true</bool>
@@ -162,8 +165,8 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
        <widget class="QComboBox" name="additem_combobox">
         <property name="geometry">
          <rect>
-          <x>58</x>
-          <y>162</y>
+          <x>60</x>
+          <y>190</y>
           <width>129</width>
           <height>30</height>
          </rect>
@@ -255,9 +258,9 @@ background-color: #35A777;</string>
        <widget class="QWidget" name="layoutWidget">
         <property name="geometry">
          <rect>
-          <x>180</x>
+          <x>60</x>
           <y>160</y>
-          <width>1131</width>
+          <width>1251</width>
           <height>31</height>
          </rect>
         </property>
@@ -266,8 +269,18 @@ background-color: #35A777;</string>
           <number>0</number>
          </property>
          <property name="leftMargin">
-          <number>4</number>
+          <number>0</number>
          </property>
+         <item>
+          <widget class="QLineEdit" name="additem_lineedit">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="MinimumExpanding">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+          </widget>
+         </item>
          <item>
           <widget class="QLineEdit" name="OD_lineedit">
            <property name="sizePolicy">
@@ -385,6 +398,9 @@ QHeaderView::section {
     padding: 6px;
 	color: #FFFFFF
 }</string>
+    </property>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
         <property name="dragEnabled">
          <bool>true</bool>
@@ -485,8 +501,8 @@ color: #FFFFFF</string>
          <rect>
           <x>60</x>
           <y>20</y>
-          <width>191</width>
-          <height>31</height>
+          <width>150</width>
+          <height>30</height>
          </rect>
         </property>
         <property name="styleSheet">
@@ -503,7 +519,7 @@ font-weight: bold;</string>
          <rect>
           <x>61</x>
           <y>77</y>
-          <width>671</width>
+          <width>831</width>
           <height>36</height>
          </rect>
         </property>
@@ -535,7 +551,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <item>
           <widget class="QComboBox" name="company_comboBox">
            <property name="sizePolicy">
-            <sizepolicy hsizetype="Preferred" vsizetype="MinimumExpanding">
+            <sizepolicy hsizetype="MinimumExpanding" vsizetype="MinimumExpanding">
              <horstretch>0</horstretch>
              <verstretch>0</verstretch>
             </sizepolicy>
@@ -556,7 +572,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <item>
           <widget class="QDateEdit" name="dateEdit">
            <property name="sizePolicy">
-            <sizepolicy hsizetype="Minimum" vsizetype="MinimumExpanding">
+            <sizepolicy hsizetype="MinimumExpanding" vsizetype="MinimumExpanding">
              <horstretch>0</horstretch>
              <verstretch>0</verstretch>
             </sizepolicy>
@@ -720,6 +736,9 @@ QHeaderView::section {
 	color: white;
     padding: 6px;
 }</string>
+        </property>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
         <property name="dragEnabled">
          <bool>true</bool>
@@ -1007,7 +1026,7 @@ font-weight: bold;</string>
           <x>90</x>
           <y>80</y>
           <width>571</width>
-          <height>581</height>
+          <height>601</height>
          </rect>
         </property>
         <property name="styleSheet">
@@ -1049,7 +1068,7 @@ font-weight: bold;</string>
          <property name="geometry">
           <rect>
            <x>215</x>
-           <y>490</y>
+           <y>510</y>
            <width>141</width>
            <height>60</height>
           </rect>
@@ -1102,7 +1121,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <property name="geometry">
           <rect>
            <x>40</x>
-           <y>200</y>
+           <y>190</y>
            <width>481</width>
            <height>32</height>
           </rect>
@@ -1135,7 +1154,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <property name="geometry">
           <rect>
            <x>40</x>
-           <y>290</y>
+           <y>270</y>
            <width>481</width>
            <height>32</height>
           </rect>
@@ -1168,7 +1187,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <property name="geometry">
           <rect>
            <x>40</x>
-           <y>380</y>
+           <y>360</y>
            <width>481</width>
            <height>32</height>
           </rect>
@@ -1197,6 +1216,50 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
           </item>
          </layout>
         </widget>
+        <widget class="QWidget" name="">
+         <property name="geometry">
+          <rect>
+           <x>40</x>
+           <y>440</y>
+           <width>481</width>
+           <height>36</height>
+          </rect>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_14">
+          <item>
+           <widget class="QLabel" name="settle_text">
+            <property name="styleSheet">
+             <string notr="true">font-size: 22px; 
+font-family: &quot;Microsoft JhengHei&quot;</string>
+            </property>
+            <property name="text">
+             <string>結算日期：</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLineEdit" name="settle_lineedit">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Expanding" vsizetype="MinimumExpanding">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="settle_radiobutton">
+            <property name="styleSheet">
+             <string notr="true">font-size: 22px; 
+font-family: &quot;Microsoft JhengHei&quot;</string>
+            </property>
+            <property name="text">
+             <string>月底</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
        </widget>
        <widget class="QGroupBox" name="addcompany_groupBox_2">
         <property name="geometry">
@@ -1204,7 +1267,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
           <x>720</x>
           <y>80</y>
           <width>571</width>
-          <height>581</height>
+          <height>601</height>
          </rect>
         </property>
         <property name="styleSheet">
@@ -1246,7 +1309,7 @@ font-weight: bold;</string>
          <property name="geometry">
           <rect>
            <x>90</x>
-           <y>490</y>
+           <y>510</y>
            <width>171</width>
            <height>60</height>
           </rect>
@@ -1322,7 +1385,7 @@ background-color: #468CD2;</string>
          <property name="geometry">
           <rect>
            <x>40</x>
-           <y>200</y>
+           <y>190</y>
            <width>481</width>
            <height>32</height>
           </rect>
@@ -1355,7 +1418,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <property name="geometry">
           <rect>
            <x>40</x>
-           <y>290</y>
+           <y>270</y>
            <width>481</width>
            <height>32</height>
           </rect>
@@ -1388,7 +1451,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <property name="geometry">
           <rect>
            <x>40</x>
-           <y>380</y>
+           <y>360</y>
            <width>481</width>
            <height>32</height>
           </rect>
@@ -1421,7 +1484,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <property name="geometry">
           <rect>
            <x>310</x>
-           <y>490</y>
+           <y>510</y>
            <width>171</width>
            <height>60</height>
           </rect>
@@ -1436,6 +1499,50 @@ background-color: #468CD2;</string>
          <property name="text">
           <string>修改客戶資料</string>
          </property>
+        </widget>
+        <widget class="QWidget" name="layoutWidget_8">
+         <property name="geometry">
+          <rect>
+           <x>40</x>
+           <y>440</y>
+           <width>481</width>
+           <height>36</height>
+          </rect>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_15">
+          <item>
+           <widget class="QLabel" name="settle_text_2">
+            <property name="styleSheet">
+             <string notr="true">font-size: 22px; 
+font-family: &quot;Microsoft JhengHei&quot;</string>
+            </property>
+            <property name="text">
+             <string>結算日期：</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLineEdit" name="settle_lineedit_2">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Expanding" vsizetype="MinimumExpanding">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="settle_radiobutton_2">
+            <property name="styleSheet">
+             <string notr="true">font-size: 22px; 
+font-family: &quot;Microsoft JhengHei&quot;</string>
+            </property>
+            <property name="text">
+             <string>月底</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
         </widget>
        </widget>
        <widget class="QLabel" name="page3title_text">
