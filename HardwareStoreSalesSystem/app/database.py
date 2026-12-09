@@ -63,7 +63,7 @@ def get_connection():
 
 def init_db():
     """
-    建立專案需要的 7 張表。表已經存在就跳過，所以重複執行也沒關係。
+    建立專案需要的 8 張表。表已經存在就跳過，所以重複執行也沒關係。
     舊版建的 shop.db 會自動補上新的欄位（見 _upgrade_tables）。
     品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
@@ -134,6 +134,21 @@ def _create_tables(conn):
         CREATE TABLE IF NOT EXISTS label_queue (
             queue_id   INTEGER PRIMARY KEY AUTOINCREMENT,
             company_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            printed_at TEXT,
+            FOREIGN KEY (company_id) REFERENCES companies(company_id)
+        )
+    """)
+
+    # 待印請款單佇列：搜尋頁按「匯出請款單」先放進來，累積後一次合併印在 A4 上
+    # 只存公司和日期範圍，印的時候才去算金額，中間改了單印出來的也是最新的
+    # printed_at 是 NULL 代表還沒印
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS invoice_queue (
+            queue_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id TEXT NOT NULL,
+            start_date TEXT NOT NULL,  -- 'YYYY-MM-DD'
+            end_date   TEXT NOT NULL,  -- 'YYYY-MM-DD'
             created_at TEXT NOT NULL,
             printed_at TEXT,
             FOREIGN KEY (company_id) REFERENCES companies(company_id)
@@ -866,6 +881,66 @@ def mark_labels_printed(queue_ids, next_cell):
         conn.execute(
             "INSERT OR REPLACE INTO settings (key, value) VALUES ('next_label_cell', ?)",
             (str(next_cell),)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+
+# ---------- 請款單佇列 ----------
+
+def enqueue_invoice(company_id, start_date, end_date):
+    """
+    把一張請款單（哪家公司、哪段日期）加進待印佇列。
+    輸入: 公司編號；start_date / end_date 是 'YYYY-MM-DD'（含頭尾）
+    輸出: "Success"；同一家公司、同樣日期已經在佇列裡等著印回傳 "AlreadyQueued"（不重複加入）；
+          公司編號不存在回傳 "IntegrityError"
+    """
+    conn = get_connection()
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM invoice_queue WHERE company_id = ? AND start_date = ? "
+            "AND end_date = ? AND printed_at IS NULL",
+            (company_id, start_date, end_date)
+        ).fetchone()
+        if exists:
+            return "AlreadyQueued"
+        conn.execute(
+            "INSERT INTO invoice_queue (company_id, start_date, end_date, created_at) "
+            "VALUES (?, ?, ?, datetime('now', 'localtime'))",
+            (company_id, start_date, end_date)
+        )
+        conn.commit()
+        return "Success"
+    except sqlite3.IntegrityError:
+        return "IntegrityError"
+    finally:
+        conn.close()
+
+
+def get_pending_invoices():
+    """
+    列出還沒印的請款單（照加入順序）。
+    輸出: (queue_id, company_id, start_date, end_date) 的 list；沒有就是空 list
+    """
+    conn = get_connection()
+    try:
+        return conn.execute(
+            "SELECT queue_id, company_id, start_date, end_date FROM invoice_queue "
+            "WHERE printed_at IS NULL ORDER BY queue_id"
+        ).fetchall()
+    finally:
+        conn.close()
+
+
+def mark_invoices_printed(queue_ids):
+    """把一批請款單標記為已印。輸入: queue_id 的 list"""
+    conn = get_connection()
+    try:
+        conn.executemany(
+            "UPDATE invoice_queue SET printed_at = datetime('now', 'localtime') WHERE queue_id = ?",
+            [(qid,) for qid in queue_ids]
         )
         conn.commit()
     finally:

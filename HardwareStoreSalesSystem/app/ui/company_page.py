@@ -43,13 +43,15 @@ PyQt 基本觀念（詳細說明見 b.py 最上面）
     訊號.connect(函式)          使用者做了動作（例如按按鈕 = clicked）就呼叫那個函式
 """
 
+import html
 import os
 import sys
 
 from PyQt6 import uic
+from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import (
     QApplication, QLineEdit, QMainWindow, QMessageBox, QPushButton, QRadioButton, QTabWidget,
-    QWidget,
+    QToolTip, QWidget,
 )
 
 # ---------- 讓 Python 找得到組長整合好的 app/ 資料夾 ----------
@@ -63,6 +65,12 @@ from app.paths import ui_path         # ui_path("userinterface.ui") → .ui 檔�
 
 # 資料庫裡「月底」存成 0（組員在 database.py 定義的 MONTH_END）
 MONTH_END = db.MONTH_END
+
+
+def show_cursor_tip(window, text, msec=2500, font_pt=25):
+    """在滑鼠旁邊跳出小提示（類似 tooltip），時間到自動消失，不用按確定。font_pt 是字體大小"""
+    html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
+    QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
 
 def text_or_none(lineedit):
@@ -215,7 +223,7 @@ class CompanyPage:
             QMessageBox.warning(self.window, "新增失敗", f"公司編號「{company_id}」已經存在。")
             return
 
-        QMessageBox.information(self.window, "新增成功", f"已新增公司：{company_id} {name}")
+        show_cursor_tip(self.window, f"已新增公司：{company_id} {name}")
         for lineedit in (self.addcompanyID_lineedit, self.addcompanyname_lineedit,
                          self.addcompanylocation_lineedit, self.addcompanypostcode_lineedit):
             lineedit.clear()
@@ -281,7 +289,7 @@ class CompanyPage:
             QMessageBox.critical(self.window, "修改失敗", f"資料庫回傳：{result}")
             return
 
-        QMessageBox.information(self.window, "修改成功", f"已更新公司：{self.current_company_id} {name}")
+        show_cursor_tip(self.window, f"已更新公司：{self.current_company_id} {name}")
         self._notify_changed()
 
     def delete_company(self):
@@ -307,7 +315,7 @@ class CompanyPage:
         if result == "NotFound":
             QMessageBox.warning(self.window, "刪除失敗", "這家公司已經不存在，可能被刪掉了。")
         else:
-            QMessageBox.information(self.window, "已刪除", f"公司「{company_id}」已刪除。")
+            show_cursor_tip(self.window, f"公司「{company_id}」已刪除")
         self.searchcompanyID_lineedit.clear()   # 編號框一清空，_on_search_id_changed 會清掉右邊三格
         self._clear_edit_fields()
         self._notify_changed()

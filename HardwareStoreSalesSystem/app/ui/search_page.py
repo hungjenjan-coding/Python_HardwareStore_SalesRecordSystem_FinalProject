@@ -32,7 +32,8 @@
     pencil_pushbutton       修改
     updaterecord_pushbutton 更新交易紀錄（儲存修改）
     amount_lineedit / tax_lineedit / total_lineedit  金額 / 稅 / 總計
-    invoice_pushbutton      匯出請款單 → 不是這個檔案負責，沒有接
+    invoice_pushbutton      匯出請款單（print_invoice）：用公司編號 + 開始/結束日期加進待印佇列，
+                            再問要不要現在合併印出（A6 請款單一張 A4 排 4 張，見 app/print.py）
 
 整合進主視窗（mainwindow.py）：
     self.searchpage = SearchPage(self)
@@ -58,16 +59,17 @@
    所以「查詢」按鈕只在這裡接一次，別的檔案不要再接，不然按一次會查兩次。
 """
 
+import html
 import os
 import sys
 
 from PyQt6 import uic
 from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtGui import QIcon
+from PyQt6.QtGui import QCursor, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QDateEdit, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
-    QWidget,
+    QToolTip, QWidget,
 )
 
 # ---------- 讓 Python 找得到組長整合好的 app/ 資料夾 ----------
@@ -77,6 +79,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(_HERE, "..", "HardwareStoreSalesSystem"))
 from app import database as db        # 之後用 db.函式名稱() 呼叫，例如 db.get_quote(1)
 from app.models import Item, Quote
+from app import print as invoice_printer   # print 是內建函式的名字，取別名避免混淆
 from app.paths import asset_path, ui_path   # asset_path("trash.png") → assets/ 裡圖片的完整路徑
 
 
@@ -85,6 +88,12 @@ from app.paths import asset_path, ui_path   # asset_path("trash.png") → assets
 # ============================================================
 
 TAX_RATE = 0.05     # 營業稅 5%
+
+
+def show_cursor_tip(window, text, msec=2500, font_pt=25):
+    """在滑鼠旁邊跳出小提示（類似 tooltip），時間到自動消失，不用按確定。font_pt 是字體大小"""
+    html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
+    QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
 # 表格的 10 欄（查詢狀態、修改狀態都一樣）：
 #     品名 外徑 厚度 角度 內徑 齒數 數量 單價 總額 備註
@@ -279,6 +288,7 @@ class SearchPage:
             按 🗑️            → delete_order
             按 ✏️            → toggle_edit（開始修改 / 放棄修改）
             按「更新交易紀錄」→ save_edit
+            按「匯出請款單」  → print_invoice
         """
         if self.company_lineedit_2 is not None:
             self.company_lineedit_2.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
@@ -288,6 +298,7 @@ class SearchPage:
         self.trash_pushbutton_2.clicked.connect(self.delete_order)
         self.pencil_pushbutton.clicked.connect(self.toggle_edit)
         self.updaterecord_pushbutton.clicked.connect(self.save_edit)
+        self.invoice_pushbutton.clicked.connect(self.print_invoice)
 
     # ---------- 公司編號框 ↔ 下拉選單 連動 ----------
 
@@ -478,7 +489,7 @@ class SearchPage:
         if result != "Success":
             QMessageBox.critical(self.window, "刪除失敗", f"資料庫回傳：{result}")
             return
-        QMessageBox.information(self.window, "已刪除", f"單號 {quote.order_id} 已刪除。")
+        show_cursor_tip(self.window, f"單號 {quote.order_id} 已刪除")
         self._end_edit()   # 離開修改狀態（如果是），並重新查詢
 
     # ---------- 修改 ----------
@@ -609,8 +620,78 @@ class SearchPage:
             QMessageBox.critical(self.window, "更新失敗", f"資料庫回傳：{result}")
             return
 
-        QMessageBox.information(self.window, "更新成功", f"單號 {old.order_id} 已更新。")
+        show_cursor_tip(self.window, f"單號 {old.order_id} 已更新")
         self._end_edit()
+
+    # ---------- 匯出請款單 ----------
+
+    def print_invoice(self):
+        """
+        按「匯出請款單」時呼叫：
+            1. 檢查有沒有填公司、日期對不對、那段期間有沒有單（有問題就跳提示，不加入）
+            2. 加進待印佇列（db.enqueue_invoice）
+            3. 問使用者：全部列印 / 繼續累積（全部列印會連地址標籤一起印）
+        一次只能一家公司；要印很多家就換公司、按很多次，最後一次印出。
+        """
+        company_id = self.company_lineedit_2.text().strip()
+        if not company_id:
+            QMessageBox.information(self.window, "沒有指定公司", "請先在公司編號欄填入要請款的公司。")
+            return
+        start_date = self.startdate_dateedit.date().toString("yyyy-MM-dd")
+        end_date = self.enddate_dateedit.date().toString("yyyy-MM-dd")
+
+        try:   # 先算一次，查不到公司、日期顛倒、沒有單都會在這裡擋下來
+            invoice_printer.invoice_data(company_id, start_date, end_date)
+        except ValueError as e:
+            QMessageBox.warning(self.window, "無法匯出請款單", str(e))
+            return
+
+        result = db.enqueue_invoice(company_id, start_date, end_date)
+        if result == "AlreadyQueued":
+            note = "這張請款單已經在待印清單裡了。"
+        elif result == "Success":
+            note = f"已加入待印：{company_id}（{start_date} ~ {end_date}）"
+        else:
+            QMessageBox.critical(self.window, "加入失敗", f"資料庫回傳：{result}")
+            return
+
+        count = len(db.get_pending_invoices())
+        box = QMessageBox(self.window)
+        box.setWindowTitle("匯出請款單")
+        box.setText(f"{note}\n\n目前共 {count} 張待印（一張 A4 印 {invoice_printer.INVOICES_PER_SHEET} 張）。")
+        # 字放大：訊息 16pt、按鈕 14pt（字型跟其他按鈕一樣用微軟正黑體）
+        box.setStyleSheet("QLabel { font-size: 16pt; font-family: 'Microsoft JhengHei'; }"
+                          "QPushButton { font-size: 14pt; font-family: 'Microsoft JhengHei'; padding: 6px 16px; }")
+        print_btn = box.addButton("全部列印", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("繼續累積", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+
+        if box.clickedButton() is print_btn:
+            self._print_pending_invoices()
+
+    def _print_pending_invoices(self):
+        """
+        把待印佇列合併成一個 A4 .docx，連同這些公司的地址標籤一起產生，用預設程式打開。
+        電腦上沒有可以開 .docx 的程式（沒裝 Word）時，改成打開檔案所在的資料夾，並告訴使用者檔案在哪。
+        """
+        path, label_path, failed = invoice_printer.print_pending_invoices()
+        if failed:
+            lines = "\n".join(f"{cid}：{reason}" for cid, reason in failed)
+            QMessageBox.warning(self.window, "有幾張沒印出來",
+                                f"下面這幾張沒有印出來，還留在待印清單裡：\n{lines}")
+        if path is None:
+            return
+
+        files = [f for f in (path, label_path) if f]
+        try:
+            for f in files:
+                os.startfile(f)       # Windows：用預設程式（Word）打開
+        except OSError:               # 沒有程式可以開 .docx
+            os.startfile(os.path.dirname(path))   # 打開資料夾
+            QMessageBox.information(
+                self.window, "找不到可以開 Word 檔的程式",
+                "檔案已經產生，但這台電腦沒有可以開 .docx 的程式（例如 Word）。\n"
+                "請把下面的檔案複製到有 Word 的電腦列印：\n" + "\n".join(files))
 
     def collect_items(self):
         """
@@ -660,5 +741,3 @@ class SearchPage:
         """拿第 row 列、第 col 欄的文字（已經去掉前後空白）"""
         cell = self.iteminformation_table_2.item(row, col)
         return cell.text().strip() if cell else ""
-
-

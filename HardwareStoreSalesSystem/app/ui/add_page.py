@@ -5,8 +5,10 @@
 載入 .ui、各分頁之間互相通知是主視窗的工作（mainwindow.py）。
 """
 
+import html
+
 from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtGui import QIcon
+from PyQt6.QtGui import QCursor, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -17,7 +19,8 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
-    QLabel
+    QLabel,
+    QToolTip,
 )
 
 from app import database as db
@@ -26,6 +29,12 @@ from app.paths import asset_path
 
 TAX_RATE = 0.05  # 預設稅率（5%）
 TAX_NAME = "稅金"  # 稅金顯示名稱
+
+
+def show_cursor_tip(window, text, msec=2500, font_pt=25):
+    """在滑鼠旁邊跳出小提示（類似 tooltip），時間到自動消失，不用按確定。font_pt 是字體大小"""
+    html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
+    QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
 # 品項欄位：(標題, Item 的屬性名稱, 型別)
 ITEM_COLUMNS = [
@@ -65,7 +74,7 @@ def parse_number(text: str, kind: type):
 
 
 class AddPage:
-    def __init__(self, window: QMainWindow, on_quote_saved=None):
+    def __init__(self, window, on_quote_saved=None):
         """
         window：載入 .ui 的主視窗，找元件、跳訊息框都要用
         on_quote_saved：存好一張單之後要呼叫的函式（可以不給），由主視窗決定要通知誰
@@ -275,7 +284,7 @@ class AddPage:
         if status == "Success":  # 存檔成功
             if self.on_quote_saved is not None:
                 self.on_quote_saved()  # 通知主視窗：有新的單（由主視窗決定要更新哪一頁）
-            QMessageBox.information(self.window, "儲存成功", f"估價單（單號：{quote.order_id}）已儲存並更新交易紀錄。")
+            show_cursor_tip(self.window, f"估價單（單號：{quote.order_id}）已儲存")
             self.clear_entry_form()  # 清空輸入表單
         elif status == "IntegrityError":  # 違反外鍵或必填限制
             QMessageBox.warning(self.window, "儲存失敗", "資料不符合限制（請確認公司編號是否已建檔，以及必填欄位是否完整）。")
