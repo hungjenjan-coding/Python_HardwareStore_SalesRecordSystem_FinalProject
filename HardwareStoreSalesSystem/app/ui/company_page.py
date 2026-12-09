@@ -126,9 +126,7 @@ class CompanyPage:
         self.window = window
         self.on_companies_changed = on_companies_changed
 
-        # 右邊目前查到的是哪一家公司（公司編號）；None 代表還沒查。
-        # 修改、刪除都用這個編號，而不是直接讀編號框：
-        # 使用者查完之後如果又去改編號框，才不會改到 / 刪到另一家公司。
+        # 更改用
         self.current_company_id = None
 
         self._find_widgets()      # 1. 用名字找出 .ui 裡第 3 頁的元件
@@ -151,7 +149,6 @@ class CompanyPage:
 
         # 右邊：查詢/刪除公司資料
         self.searchcompanyID_lineedit = w.findChild(QLineEdit, "searchcompanyID_lineedit")
-        self.searchcompany_pushbutton = w.findChild(QPushButton, "searchcompany_pushbutton")
         self.editcompanyname_lineedit = w.findChild(QLineEdit, "editcompanyname_lineedit")
         self.editcompanylocation_lineedit = w.findChild(QLineEdit, "editcompanylocation_lineedit")
         self.editcompanypostcode_lineedit = w.findChild(QLineEdit, "editcompanypostcode_lineedit")
@@ -164,11 +161,6 @@ class CompanyPage:
         self.settle_lineedit_2 = w.findChild(QLineEdit, "settle_lineedit_2")
         self.settle_radiobutton_2 = w.findChild(QRadioButton, "settle_radiobutton_2")
 
-        # 找不到的元件會是 None，這裡先檢查，名字打錯時馬上知道是哪一個
-        skip = ("on_companies_changed", "current_company_id")
-        missing = [name for name, widget in vars(self).items() if widget is None and name not in skip]
-        if missing:
-            raise RuntimeError(f".ui 裡找不到這些元件（名字可能被改了）：{missing}")
 
     def _connect_signals(self):
         """
@@ -180,9 +172,7 @@ class CompanyPage:
             按「清除客戶資料」            → delete_company
         """
         self.addcompany_pushbutton.clicked.connect(self.add_company)
-        self.searchcompany_pushbutton.clicked.connect(self.search_company)
-        self.searchcompanyID_lineedit.returnPressed.connect(self.search_company)
-        self.searchcompanyID_lineedit.textChanged.connect(self._on_search_id_changed)
+        self.searchcompanyID_lineedit.textChanged.connect(self.search_company)
         self.editcompany_pushbutton.clicked.connect(self.edit_company)
         self.deletecompany_pushbutton.clicked.connect(self.delete_company)
 
@@ -234,38 +224,29 @@ class CompanyPage:
     # ---------- 右邊：查詢 / 修改 / 刪除 ----------
 
     def search_company(self):
-        """按「查詢」時呼叫：用編號查公司，把名稱、地址、郵遞區號填進右邊三格"""
-        company_id = text_or_none(self.searchcompanyID_lineedit)
-        if company_id is None:
-            QMessageBox.information(self.window, "沒有輸入", "請先輸入要查詢的公司編號。")
-            return
+        """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
+        company_id = self.searchcompanyID_lineedit.text().strip()  # 去除前後空白
+        display_text = ""  # 預設顯示文字
+        print(company_id)
+        company = None
+        if '-' in company_id:  # 有輸入公司編號時向資料庫查詢
+            company = db.get_company(company_id)  # 回傳 Company 物件或 None
 
-        company = db.get_company(company_id)   # 查不到回傳 None
-        if company is None:
-            self._clear_edit_fields()
-            QMessageBox.warning(self.window, "查無此公司", f"沒有公司編號「{company_id}」。")
-            return
+        if company is not None:
+            display_text = [company.name,company.address,company.zip_code,company.settle_day]
+            self.current_company_id = company_id
+        else:
+            display_text =  ["無資料"] * 4
 
-        self.current_company_id = company.company_id
         # 資料庫裡沒填的欄位是 None，setText 不能放 None，所以用 or "" 換成空字串
-        self.editcompanyname_lineedit.setText(company.name or "")
-        self.editcompanylocation_lineedit.setText(company.address or "")
-        self.editcompanypostcode_lineedit.setText(company.zip_code or "")
-        show_settle_day(self.settle_lineedit_2, self.settle_radiobutton_2, company.settle_day)
+        self.editcompanyname_lineedit.setText(display_text[0])  # 填入顯示文字
+        self.editcompanylocation_lineedit.setText(display_text[1])
+        self.editcompanypostcode_lineedit.setText(display_text[2])
+        show_settle_day(self.settle_lineedit_2, self.settle_radiobutton_2,display_text[3])
 
-    def _on_search_id_changed(self, text):
-        """
-        查完之後如果又改了編號框，代表要看另一家公司了，
-        就把右邊三格清空、忘記剛剛查到的公司，避免按「修改」改到錯的公司。
-        """
-        if self.current_company_id is not None and text.strip() != self.current_company_id:
-            self._clear_edit_fields()
 
     def edit_company(self):
         """按「修改客戶資料」時呼叫：把右邊的內容存回資料庫（公司編號不能改）"""
-        if self.current_company_id is None:
-            QMessageBox.information(self.window, "還沒查詢", "請先輸入公司編號並按「查詢」，再修改。")
-            return
         name = text_or_none(self.editcompanyname_lineedit)
         if name is None:
             QMessageBox.warning(self.window, "資料不完整", "公司名稱不能是空的。")
@@ -295,7 +276,7 @@ class CompanyPage:
     def delete_company(self):
         """按「清除客戶資料」時呼叫：先問使用者確定嗎，按「是」才刪"""
         if self.current_company_id is None:
-            QMessageBox.information(self.window, "還沒查詢", "請先輸入公司編號並按「查詢」，再刪除。")
+            QMessageBox.information(self.window, "還沒查詢", "請先輸入公司編號再刪除。")
             return
 
         company_id = self.current_company_id

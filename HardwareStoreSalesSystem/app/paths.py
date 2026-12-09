@@ -11,6 +11,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 因為apple系統是C:xxx/xxx/xx，microsoft是C:xxxx\\xx\\xx\\xx
 
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+BACKUP_DIR = os.path.join(ASSETS_DIR, "backup")   # 資料庫備份（app/backup.py 用），資料夾第一次備份時才建
 UI_DIR = os.path.join(BASE_DIR, "app", "ui")
 DB_PATH = os.path.join(BASE_DIR, "shop.db")
 EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Documents", "HardwareStore匯出")

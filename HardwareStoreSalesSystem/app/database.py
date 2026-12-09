@@ -339,20 +339,26 @@ def update_company(company):
 def delete_company(company_id):
     """
     刪除一家公司。
-    已經有銷貨單、收款紀錄或待印標籤的公司不能刪（外鍵會擋），避免會計資料憑空消失。
+    已經有銷貨單或收款紀錄的公司不能刪（外鍵會擋），避免會計資料憑空消失。
+    請款單佇列、地址標籤佇列只是列印用的紀錄，會跟著公司一起刪掉，不會擋住
+    （不然印過請款單的公司，就算單都刪光了也永遠刪不掉）。
     輸入: 公司編號字串
     輸出: "Success"；編號不存在回傳 "NotFound"；
-          這家公司底下還有銷貨單 / 收款紀錄 / 標籤回傳 "IntegrityError"
+          這家公司底下還有銷貨單 / 收款紀錄回傳 "IntegrityError"（佇列也不會被刪）
     """
     conn = get_connection()
     try:
+        # 三個 DELETE 在同一個交易裡：公司刪不掉的話，前面刪的佇列也會 rollback 回來
+        conn.execute("DELETE FROM invoice_queue WHERE company_id = ?", (company_id,))
+        conn.execute("DELETE FROM label_queue WHERE company_id = ?", (company_id,))
         cur = conn.execute("DELETE FROM companies WHERE company_id = ?", (company_id,))
-        conn.commit()
         if cur.rowcount == 0:
+            conn.rollback()
             return "NotFound"
+        conn.commit()
         return "Success"
     except sqlite3.IntegrityError:
-        # PRAGMA foreign_keys = ON 的效果：還有單子指著這家公司就會進到這裡
+        # PRAGMA foreign_keys = ON 的效果：還有銷貨單 / 收款紀錄指著這家公司就會進到這裡
         conn.rollback()
         return "IntegrityError"
     finally:

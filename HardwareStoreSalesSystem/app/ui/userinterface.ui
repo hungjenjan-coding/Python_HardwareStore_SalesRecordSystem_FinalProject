@@ -1326,62 +1326,6 @@ background-color: #CB6C6C;</string>
           <string>清除客戶資料</string>
          </property>
         </widget>
-        <widget class="QWidget" name="layoutWidget_2">
-         <property name="geometry">
-          <rect>
-           <x>40</x>
-           <y>110</y>
-           <width>481</width>
-           <height>42</height>
-          </rect>
-         </property>
-         <layout class="QHBoxLayout" name="horizontalLayout_7">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <item>
-           <widget class="QLabel" name="searchcompanyID_text_2">
-            <property name="styleSheet">
-             <string notr="true">font-size: 22px; 
-font-family: &quot;Microsoft JhengHei&quot;</string>
-            </property>
-            <property name="text">
-             <string>公司編號：</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLineEdit" name="searchcompanyID_lineedit">
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Expanding" vsizetype="MinimumExpanding">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="searchcompany_pushbutton">
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Minimum" vsizetype="MinimumExpanding">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
-            </property>
-            <property name="styleSheet">
-             <string notr="true">font-size: 22px; 
-color: white;
-font-family: &quot;Microsoft JhengHei”;
-color: white;
-background-color: #468CD2;</string>
-            </property>
-            <property name="text">
-             <string>查詢</string>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
         <widget class="QWidget" name="layoutWidget_3">
          <property name="geometry">
           <rect>
@@ -1410,6 +1354,9 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
               <horstretch>0</horstretch>
               <verstretch>0</verstretch>
              </sizepolicy>
+            </property>
+            <property name="text">
+             <string/>
             </property>
            </widget>
           </item>
@@ -1544,6 +1491,39 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
            </widget>
           </item>
          </layout>
+        </widget>
+        <widget class="QLabel" name="searchcompanyID_text_2">
+         <property name="geometry">
+          <rect>
+           <x>41</x>
+           <y>111</y>
+           <width>110</width>
+           <height>33</height>
+          </rect>
+         </property>
+         <property name="styleSheet">
+          <string notr="true">font-size: 22px; 
+font-family: &quot;Microsoft JhengHei&quot;</string>
+         </property>
+         <property name="text">
+          <string>公司編號：</string>
+         </property>
+        </widget>
+        <widget class="QLineEdit" name="searchcompanyID_lineedit">
+         <property name="geometry">
+          <rect>
+           <x>159</x>
+           <y>111</y>
+           <width>363</width>
+           <height>33</height>
+          </rect>
+         </property>
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="MinimumExpanding">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
         </widget>
        </widget>
        <widget class="QLabel" name="page3title_text">

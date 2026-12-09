@@ -4,7 +4,8 @@
 # ├── main.py
 # ├── shop.db                  ← 第一次執行時自動建立
 # ├── requirements.txt
-# ├── assets/                  ← 圖片、icon
+# ├── assets/                  ← 圖片、icon、模板
+# │   └── backup/              ← 資料庫備份（app/backup.py，開程式時自動備份，保留 7 天）
 # └── app/
 #     ├── __init__.py
 #     ├── paths.py
@@ -20,6 +21,7 @@ import sys
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
+from app.backup import backup_database
 from app.database import init_db
 from app.paths import asset_path
 from app.ui.mainwindow import MyApp
@@ -28,6 +30,9 @@ from app.ui.mainwindow import MyApp
 # C:\Users\hzlio\Desktop\p_SalesRecord\Python_HardwareStore_SalesRecordSystem_FinalProject\HardwareStoreSalesSystem
 
 def main():
+    # 開程式前先備份資料庫（保留 7 天），要在 init_db 之前，備份到的才是還沒動過的樣子
+    backup_database()
+
     # 先確保資料表存在，視窗一打開就可以直接讀資料
     init_db()
 
