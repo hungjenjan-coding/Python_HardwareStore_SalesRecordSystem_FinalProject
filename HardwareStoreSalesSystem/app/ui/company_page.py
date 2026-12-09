@@ -7,6 +7,8 @@ PyQt6_2：第 3 頁「新增/修改/刪除公司資料」的程式
 畫面分左右兩塊：
     左邊「新增公司資料」
         填公司編號、名稱、地址、郵遞區號、結算日期 → 按「新增公司」→ 存進資料庫
+        每一格按 Enter 跳到下一格，最後一格（結算日期）按 Enter 等於按「新增公司」，
+        游標回到公司編號（右邊的修改區沒有這個功能）
     右邊「查詢/刪除公司資料」
         填公司編號 → 按「查詢」（或按 Enter）→ 名稱、地址、郵遞區號、結算日期填進下面
         改下面的欄位 → 按「修改客戶資料」→ 存回資料庫
@@ -172,6 +174,14 @@ class CompanyPage:
             按「清除客戶資料」            → delete_company
         """
         self.addcompany_pushbutton.clicked.connect(self.add_company)
+
+        # 左邊新增區：每一格按 Enter 跳下一格，最後一格按 Enter = 按「新增公司」（右邊修改區不做）
+        self.add_inputs = [self.addcompanyID_lineedit, self.addcompanyname_lineedit,
+                           self.addcompanylocation_lineedit, self.addcompanypostcode_lineedit,
+                           self.settle_lineedit]   # 畫面上由上到下的順序
+        for lineedit in self.add_inputs:
+            # lambda 裡的 le=lineedit 是先記住這一輪的輸入框，不然每一格都會拿到最後一個
+            lineedit.returnPressed.connect(lambda le=lineedit: self._on_add_enter(le))
         self.searchcompanyID_lineedit.textChanged.connect(self.search_company)
         self.editcompany_pushbutton.clicked.connect(self.edit_company)
         self.deletecompany_pushbutton.clicked.connect(self.delete_company)
@@ -187,6 +197,18 @@ class CompanyPage:
             radiobutton.toggled.connect(lambda checked, le=lineedit: le.setEnabled(not checked))
 
     # ---------- 左邊：新增公司 ----------
+
+    def _on_add_enter(self, lineedit):
+        """
+        左邊新增區某一格按 Enter：跳到下一個可以填的格子，字全選（直接打就蓋掉）；
+        後面沒有可以填的格子了（結算日期，或勾了月底時的郵遞區號）→ 等於按「新增公司」
+        """
+        for nxt in self.add_inputs[self.add_inputs.index(lineedit) + 1:]:
+            if nxt.isEnabled():          # 勾了「月底」時結算日期是灰色的，跳過
+                nxt.setFocus()
+                nxt.selectAll()
+                return
+        self.add_company()
 
     def add_company(self):
         """按「新增公司」時呼叫：檢查必填 → 存進資料庫 → 清空左邊的輸入框"""
@@ -219,6 +241,7 @@ class CompanyPage:
             lineedit.clear()
         self.settle_lineedit.clear()
         self.settle_radiobutton.setChecked(False)
+        self.addcompanyID_lineedit.setFocus()   # 游標回到公司編號，可以接著打下一家
         self._notify_changed()
 
     # ---------- 右邊：查詢 / 修改 / 刪除 ----------

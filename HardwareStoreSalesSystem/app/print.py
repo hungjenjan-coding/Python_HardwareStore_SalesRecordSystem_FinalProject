@@ -275,7 +275,8 @@ def print_invoice(company_id, start_date, end_date):
     """
     data = invoice_data(company_id, start_date, end_date)
     month = data["本月"]["月份"].strip()
-    out_path = os.path.join(EXPORT_DIR, f"請款單_{data['公司名稱']}_{month}月.docx")
+    # 檔名用公司編號（如 2-3），不用公司名稱：名稱裡可能有 \ / : * ? 這些檔名不能用的符號
+    out_path = os.path.join(EXPORT_DIR, f"請款單_{company_id}_{month}月.docx")
     return merge_invoices_to_a4([data], out_path)
 
 
