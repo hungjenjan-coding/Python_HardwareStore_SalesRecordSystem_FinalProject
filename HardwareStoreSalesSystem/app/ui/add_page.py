@@ -1,11 +1,15 @@
 """
 第 1 頁「新增估價單」：填公司編號、日期、品項 → 按「儲存」存成一張銷貨單。
 
+稅金：品名選「稅金」（品名有「稅」字）時，其他格都不能填，由程式算「下面表格其他品項加總 × TAX_RATE」，
+      只能按「新增」；加進去之後，其他品項有新增、刪除，稅金那列會自動重算，並且固定放在最下面。
+
 查詢交易紀錄不是這一頁的工作（第 2 頁 search_page.py）；
 載入 .ui、各分頁之間互相通知是主視窗的工作（mainwindow.py）。
 """
 
 import html
+from decimal import Decimal, ROUND_CEILING
 
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtGui import QCursor, QIcon
@@ -27,8 +31,22 @@ from app import database as db
 from app.models import Item, Quote
 from app.paths import asset_path
 
-TAX_RATE = 0.05  # 預設稅率（5%）
+TAX_RATE = 0.05  # 稅率（5%）：稅金 = 其他品項金額加總 × TAX_RATE，無條件進位成整數
 TAX_NAME = "稅金"  # 稅金顯示名稱
+
+
+def calc_tax(amount: int) -> int:
+    """
+    稅金 = amount × TAX_RATE，無條件進位成整數（例如 10.05 → 11）。
+    用 Decimal 算：0.05 存成小數本來就不精確，直接乘可能變成 10.000000000000002，
+    無條件進位會多算 1 元
+    """
+    return int((Decimal(amount) * Decimal(str(TAX_RATE))).to_integral_value(rounding=ROUND_CEILING))
+
+
+def is_tax(item_name: str) -> bool:
+    """品名裡有「稅」這個字，就當作是稅金那一列（跟 search_page.py、models.py 的判斷一樣）"""
+    return "稅" in item_name
 
 
 def show_cursor_tip(window, text, msec=2500, font_pt=25):
@@ -150,6 +168,7 @@ class AddPage:
         combo.setEditable(True)  # 允許選取或自行輸入
         combo.addItem("")  # 空白選項
         combo.addItems(db.get_catalog_items())  # 填入資料庫常用品名
+        combo.currentTextChanged.connect(self.on_item_name_changed)  # 選到稅金時鎖住其他格、自動算
         self.iteminformationinput_table.setCellWidget(0, 0, combo)  # 放入第 0 欄
 
         for col in [1, 2, 3, 4, 5, 6, 7, 9]:  # 建立外徑、厚度、角度、內徑、齒數、數量、單價、備註輸入框
@@ -184,13 +203,109 @@ class AddPage:
         text = "" if quantity is None or unit_price is None else str(quantity * unit_price)
         self.iteminformationinput_table.item(0, COL_AMOUNT).setText(text)
 
+    # ---------- 稅金 ----------
+
+    def _input_is_tax(self) -> bool:
+        """輸入表現在選的品名是不是稅金"""
+        return is_tax(self._input_text(COL_NAME))
+
+    def _tax_row(self):
+        """顯示表裡稅金那一列是第幾列；沒有回傳 None"""
+        table = self.iteminformationshow_table
+        for r in range(table.rowCount()):
+            if is_tax(table.item(r, COL_NAME).text()):
+                return r
+        return None
+
+    def _calc_tax(self) -> int:
+        """顯示表裡「稅金以外」所有品項的金額加總 × TAX_RATE，無條件進位成整數"""
+        table = self.iteminformationshow_table
+        subtotal = sum(int(table.item(r, COL_AMOUNT).text()) for r in range(table.rowCount())
+                       if not is_tax(table.item(r, COL_NAME).text()))
+        return calc_tax(subtotal)
+
+    def on_item_name_changed(self, text):
+        """
+        品名改了就呼叫：
+            選到稅金 → 其他格全部清空、鎖住（不能填），數量 1、單價和金額填自動算好的稅
+            從稅金換回一般品項 → 解鎖、清空，讓使用者自己填
+        """
+        tax_mode = is_tax(text)
+        table = self.iteminformationinput_table
+        for col in range(1, len(ITEM_COLUMNS)):
+            widget = table.cellWidget(0, col)
+            if isinstance(widget, QLineEdit):
+                was_tax_mode = not widget.isEnabled()
+                if tax_mode or was_tax_mode:   # 進入或離開稅金模式才清空，一般品項之間切換不動
+                    widget.blockSignals(True)  # 清空時先不要觸發重算金額
+                    widget.clear()
+                    widget.blockSignals(False)
+                widget.setEnabled(not tax_mode)
+        if tax_mode:
+            self._fill_input_tax()
+        elif table.item(0, COL_AMOUNT) is not None:
+            self.recalculate_input_amount()
+
+    def _fill_input_tax(self):
+        """輸入表是稅金時，把自動算好的稅填進數量（1）、單價、金額"""
+        tax = self._calc_tax()
+        table = self.iteminformationinput_table
+        table.cellWidget(0, COL_QTY).setText("1")
+        table.cellWidget(0, COL_PRICE).setText(str(tax))
+        table.item(0, COL_AMOUNT).setText(str(tax))
+
+    def update_tax_row(self):
+        """
+        顯示表的品項變了就呼叫：
+            有稅金那一列 → 重算，並移到最下面（新加的品項不會跑到稅金下面）
+            輸入表正選著稅金 → 預覽的稅也跟著更新
+        """
+        r = self._tax_row()
+        if r is not None:
+            table = self.iteminformationshow_table
+            texts = [table.item(r, col).text() for col in range(len(ITEM_COLUMNS))]
+            tax = str(self._calc_tax())
+            texts[COL_QTY], texts[COL_PRICE], texts[COL_AMOUNT] = "1", tax, tax
+            table.removeRow(r)
+            self._append_show_row(texts)
+        if self._input_is_tax():
+            self._fill_input_tax()
+
+    def _append_show_row(self, texts):
+        """在顯示表最下面加一列"""
+        table = self.iteminformationshow_table
+        row = table.rowCount()
+        table.insertRow(row)
+        for col, text in enumerate(texts):
+            cell = QTableWidgetItem(text)
+            if col != COL_NAME and col != COL_NOTE:  # 數值欄位靠右對齊
+                cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            table.setItem(row, col, cell)
+
+    # ---------- 新增 / 刪除品項 ----------
+
     def add_item_row(self):
         """
         按「新增」時呼叫：
             1. 讀輸入表那一列，檢查有沒有填錯（品名、數量、單價必填；數字欄要是數字）
             2. 沒問題就加到顯示表最下面一列
-            3. 清空輸入表，更新總金額
+            3. 清空輸入表，重算稅金（如果有），更新總金額
+        稅金：不用檢查（都是自動算的），但一張單只能有一列，而且要先有其他品項
         """
+        if self._input_is_tax():
+            if self._tax_row() is not None:
+                QMessageBox.information(self.window, "已經有稅金",
+                                        "下面的表格已經有稅金了，之後新增、刪除品項會自動重算。")
+                return
+            if self.iteminformationshow_table.rowCount() == 0:
+                QMessageBox.information(self.window, "還沒有品項", "請先新增品項，再加稅金。")
+                return
+            self._fill_input_tax()   # 用最新的金額再算一次
+            self._append_show_row([self._input_text(col) for col in range(len(ITEM_COLUMNS))])
+            self.clear_input_row()
+            self.update_total()
+            return
+
         texts = [self._input_text(col) for col in range(len(ITEM_COLUMNS))]
 
         errors = []
@@ -208,16 +323,9 @@ class AddPage:
             QMessageBox.warning(self.window, "資料有誤", "\n".join(errors))
             return
 
-        table = self.iteminformationshow_table
-        row = table.rowCount()  # 新的一列加在最下面
-        table.insertRow(row)
-        for col, text in enumerate(texts):
-            cell = QTableWidgetItem(text)
-            if col != COL_NAME and col != COL_NOTE:  # 數值欄位靠右對齊
-                cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            table.setItem(row, col, cell)
-
+        self._append_show_row(texts)
         self.clear_input_row()
+        self.update_tax_row()   # 有稅金的話重算，並移回最下面
         self.update_total()
 
     def remove_item_row(self):
@@ -227,6 +335,7 @@ class AddPage:
             QMessageBox.information(self.window, "沒有選擇", "請先在下面的表格點選要刪除的那一列。")
             return
         self.iteminformationshow_table.removeRow(rows[0].row())
+        self.update_tax_row()   # 刪掉的是一般品項的話，稅金要跟著變
         self.update_total()
 
     def clear_input_row(self):

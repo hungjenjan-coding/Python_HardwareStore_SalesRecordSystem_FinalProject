@@ -60,6 +60,7 @@
 """
 
 import html
+from decimal import Decimal, ROUND_CEILING
 import os
 import sys
 
@@ -88,6 +89,15 @@ from app.paths import asset_path, ui_path   # asset_path("trash.png") → assets
 # ============================================================
 
 TAX_RATE = 0.05     # 營業稅 5%
+
+
+def calc_tax(amount: int) -> int:
+    """
+    稅金 = amount × TAX_RATE，無條件進位成整數（例如 10.05 → 11）。
+    用 Decimal 算：0.05 存成小數本來就不精確，直接乘可能變成 10.000000000000002，
+    無條件進位會多算 1 元
+    """
+    return int((Decimal(amount) * Decimal(str(TAX_RATE))).to_integral_value(rounding=ROUND_CEILING))
 
 
 def show_cursor_tip(window, text, msec=2500, font_pt=25):
@@ -584,7 +594,7 @@ class SearchPage:
         tax = 0
         if tax_row is not None:
             if recalc_tax:
-                tax = round(amount * TAX_RATE)   # round() 四捨五入成整數
+                tax = calc_tax(amount)   # 無條件進位成整數
                 self._updating = True
                 for col in (COL_QTY, COL_PRICE, COL_AMOUNT):
                     table.item(tax_row, col).setText("1" if col == COL_QTY else str(tax))
