@@ -23,8 +23,8 @@ class MyApp(QMainWindow):
         self.searchpage = SearchPage(self)
         # 新增估價單之後 → 第 2 頁的交易紀錄重新查詢
         self.addpage = AddPage(self, on_quote_saved=self.searchpage.refresh_query_table)
-        # 公司資料變了之後 → 第 2 頁的公司下拉選單重新載入
-        self.companypage = CompanyPage(self, on_companies_changed=self.searchpage.reload_companies)
+        # 第 2 頁已經沒有公司下拉選單，公司資料變了不用通知別頁
+        self.companypage = CompanyPage(self)
 
         # 放在建好分頁之後：分頁可能會調整元件大小（例如查詢頁會把表格拉高）
         self._fit_to_screen()

@@ -6,6 +6,7 @@
 """
 
 from PyQt6.QtCore import QDate, Qt
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -21,6 +22,7 @@ from PyQt6.QtWidgets import (
 
 from app import database as db
 from app.models import Item, Quote
+from app.paths import asset_path
 
 TAX_RATE = 0.05  # 預設稅率（5%）
 TAX_NAME = "稅金"  # 稅金顯示名稱
@@ -109,6 +111,9 @@ class AddPage:
 
         # .ui 的日期預設是 2000/1/1，改成今天
         self.dateEdit.setDate(QDate.currentDate())
+
+        # 按鈕圖片放在 assets/，用 asset_path 拿完整路徑（.ui 裡只寫檔名，loadUi 會去 app/ui/ 找，找不到）
+        self.trash_pushbutton.setIcon(QIcon(asset_path("trash.png")))
 
     def _connect_signals(self):
         """連接各元件的訊號（事件）到對應的處理函式"""
