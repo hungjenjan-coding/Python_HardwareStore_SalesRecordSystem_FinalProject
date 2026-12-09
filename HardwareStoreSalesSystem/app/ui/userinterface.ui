@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>MainWindow</string>
+   <string>五金行銷貨系統</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QGridLayout" name="gridLayout">
@@ -323,7 +323,7 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
 font-family: &quot;Microsoft JhengHei&quot;</string>
         </property>
         <property name="displayFormat">
-         <string>yyyy/M/d</string>
+         <string>M/d/yyyy</string>
         </property>
         <property name="calendarPopup">
          <bool>true</bool>

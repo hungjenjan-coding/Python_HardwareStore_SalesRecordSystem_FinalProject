@@ -17,7 +17,8 @@ class MyApp(QMainWindow):
         super().__init__()  # 呼叫 QMainWindow 父類別建構子
         uic.loadUi(ui_path("userinterface.ui"), self)  # 載入 Qt Designer 設計的介面到目前主視窗
         # loadUi 之後，.ui 裡每個元件都會變成 self.objectName，例如分頁元件是 self.mainpage
-
+        self.setWindowTitle("五金行銷貨系統")   # 視窗最上面那條顯示的名字
+        
         # 一定要存成 self.xxx，不然函式結束後物件會被 Python 回收，按鈕就沒反應了。
         # 查詢頁先建，因為另外兩頁都要通知它
         self.searchpage = SearchPage(self)
