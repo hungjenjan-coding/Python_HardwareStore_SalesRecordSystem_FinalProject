@@ -5,8 +5,9 @@
 載入 .ui、各分頁之間互相通知是主視窗的工作（mainwindow.py）。
 """
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QDateEdit,
     QLineEdit,
@@ -15,6 +16,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QLabel
 )
 
 from app import database as db
@@ -40,6 +42,25 @@ ITEM_COLUMNS = [
 ITEM_HEADERS = [title for title, _, _ in ITEM_COLUMNS]  # 品項表與明細欄位的中文標題
 ITEM_KEYS = [attr for _, attr, _ in ITEM_COLUMNS]  # 品項欄位的英文屬性名稱（與 Item 屬性一致）
 
+# 幾個常用到的欄位是第幾欄（從 0 開始數）
+COL_NAME = 0     # 品名
+COL_QTY = 6      # 數量
+COL_PRICE = 7    # 單價
+COL_AMOUNT = 8   # 金額
+COL_NOTE = 9     # 備註
+
+
+def parse_number(text: str, kind: type):
+    """
+    把表格裡的文字轉成數字。
+    空白 → None（沒填）；轉不了（如 "abc"）→ 丟出 ValueError，讓呼叫的人跳警告
+    例: parse_number("1,200", int) → 1200（逗號會先拿掉）
+    """
+    text = text.strip().replace(",", "")
+    if text == "":
+        return None
+    return kind(text)
+
 
 class AddPage:
     def __init__(self, window: QMainWindow, on_quote_saved=None):
@@ -57,214 +78,191 @@ class AddPage:
     def _bind_widgets(self):
         """從載入的視窗中，依 .ui 的 objectName 取得第 1 頁的 UI 元件"""
         self.company_lineedit = self.window.findChild(QLineEdit, "company_lineedit")  # 公司編號輸入框
-        self.company_comboBox = self.window.findChild(QComboBox, "company_comboBox")  # 公司選單 / 顯示區
+        self.company_label = self.window.findChild(QLabel, "company_label")  # 公司選單 / 顯示區
         self.dateEdit = self.window.findChild(QDateEdit, "dateEdit")  # 估價單日期元件
 
-        self.additem_lineedit = self.window.findChild(QLineEdit, "additem_lineedit")  # 品名輸入框
-        self.additem_combobox = self.window.findChild(QComboBox, "additem_combobox")  # 常用品名下拉選單
-        self.OD_lineedit = self.window.findChild(QLineEdit, "OD_lineedit")  # 外徑輸入框
-        self.thickness_lineedit = self.window.findChild(QLineEdit, "thickness_lineedit")  # 厚度輸入框
-        self.angle_lineedit = self.window.findChild(QLineEdit, "angle_lineedit")  # 角度輸入框
-        self.ID_lineedit = self.window.findChild(QLineEdit, "ID_lineedit")  # 內徑輸入框
-        self.toothcount_lineedit = self.window.findChild(QLineEdit, "toothcount_lineedit")  # 齒數輸入框
-        self.num_lineedit = self.window.findChild(QLineEdit, "num_lineedit")  # 數量輸入框
-        self.unitprice_lineedit = self.window.findChild(QLineEdit, "unitprice_lineedit")  # 單價輸入框
-        self.unitsum_lineedit = self.window.findChild(QLineEdit, "unitsum_lineedit")  # 單列總額輸入框
-        self.note_lineedit = self.window.findChild(QLineEdit, "note_lineedit")  # 備註輸入框
-        self.add_pushbutton = self.window.findChild(QPushButton    , "add_pushbutton")  # 新增品項按鈕
+        self.iteminformationinput_table = self.window.findChild(QTableWidget, "iteminformationinput_table")  # 品項明細表格        
+        self.add_pushbutton = self.window.findChild(QPushButton, "add_pushbutton")  # 新增品項按鈕
 
-        self.iteminformation_table = self.window.findChild(QTableWidget, "iteminformation_table")  # 品項明細表格
+        self.iteminformationshow_table = self.window.findChild(QTableWidget, "iteminformationshow_table")  # 品項明細表格
         self.trash_pushbutton = self.window.findChild(QPushButton, "trash_pushbutton")  # 刪除品項列按鈕
-        self.sum_lineedit = self.window.findChild(QLineEdit, "sum_lineedit")  # 整張單總金額輸入框
+
+        self.sum_label = self.window.findChild(QLabel, "sum_label")  # 整張單總金額輸入框
         self.save_pushbutton = self.window.findChild(QPushButton, "save_pushbutton")  # 儲存按鈕
 
 
     def _init_tables(self):
-        """初始化品項表格的欄位與列數"""
-        self.iteminformation_table.setColumnCount(len(ITEM_COLUMNS))  # 設定品項表共 10 欄
-        self.iteminformation_table.setHorizontalHeaderLabels(ITEM_HEADERS)  # 設定品項表標題
-        self.iteminformation_table.setRowCount(0)  # 先清空列數
-        self.add_item_row()  # 新增第 1 列空白品項列
-        self.add_item_row()  # 新增第 2 列空白品項列
+        """初始化兩個表格：上面輸入表（固定 1 列）、下面顯示表（按「新增」後一列一列加上去）"""
+        self.iteminformationinput_table.setColumnCount(len(ITEM_COLUMNS))  # 設定輸入表共 10 欄
+        self.iteminformationinput_table.setHorizontalHeaderLabels(ITEM_HEADERS)  # 設定輸入表標題
+        self.iteminformationinput_table.setRowCount(0)  # 先清空列數
+        self.set_input_row()  # 初始化第 1 列輸入品項列
 
-        # 載入常用品名到新增區的下拉選單（若存在）
-        if self.additem_combobox is not None and isinstance(self.additem_combobox, QComboBox):
-            self.additem_combobox.clear()  # 清空既有選項
-            self.additem_combobox.addItem("")  # 加入空白選項
-            self.additem_combobox.addItems(db.get_catalog_items())  # 填入資料庫常用品名
+        table = self.iteminformationshow_table
+        table.setColumnCount(len(ITEM_COLUMNS))  # 設定顯示表共 10 欄
+        table.setHorizontalHeaderLabels(ITEM_HEADERS)  # 設定顯示表標題
+        table.setRowCount(0)  # 一開始沒有品項
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)  # 顯示表只能看不能改
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)  # 點一下選整列（給 🗑️ 用）
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)  # 一次只能選一列
+        self.update_total()  # 總金額顯示 0
+
+        # .ui 的日期預設是 2000/1/1，改成今天
+        self.dateEdit.setDate(QDate.currentDate())
 
     def _connect_signals(self):
         """連接各元件的訊號（事件）到對應的處理函式"""
         if self.company_lineedit is not None:
             self.company_lineedit.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
-        if self.add_pushbutton is not None:
-            self.add_pushbutton.clicked.connect(self.add_item_row)  # 按「新增」時新增一列品項
-        if self.save_pushbutton is not None:
-            self.save_pushbutton.clicked.connect(self.save_entry)  # 按「儲存」時建立 Quote 並存檔
+        self.add_pushbutton.clicked.connect(self.add_item_row)  # 按「新增」：輸入表那列 → 加到顯示表
+        self.trash_pushbutton.clicked.connect(self.remove_item_row)  # 按 🗑️：刪掉顯示表選到的那列
+        self.save_pushbutton.clicked.connect(self.save_entry)  # 按「儲存」時建立 Quote 並存檔
 
-    def on_company_id_changed(self, text: str):
+    def on_company_id_changed(self):
         """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
-        company_id = text.strip()  # 去除前後空白
+        company_id = self.company_lineedit.text().strip()  # 去除前後空白
         display_text = ""  # 預設顯示文字
-
-        if company_id:  # 有輸入公司編號時向資料庫查詢
+        print(company_id)
+        if '-' in company_id:  # 有輸入公司編號時向資料庫查詢
             company = db.get_company(company_id)  # 回傳 Company 物件或 None
             display_text = company.name if company is not None else "查無此公司"
+            self.company_label.setText(display_text)  # 填入顯示文字
 
-        # 同步顯示在 company_comboBox
-        if isinstance(self.company_comboBox, QComboBox):
-            idx = self.company_comboBox.findText(display_text)  # 尋找是否已有相同項目
-            if idx >= 0:
-                self.company_comboBox.setCurrentIndex(idx)  # 切換至對應選項
-            else:
-                self.company_comboBox.setEditText(display_text)  # 填入顯示文字
-        elif hasattr(self.company_comboBox, "setText"):
-            self.company_comboBox.setText(display_text)  # 若為 QLabel 或 QLineEdit 則直接設文字
-
-    def add_item_row(self):
-        """在 iteminformation_table 新增一列品項輸入元件，並自動計算數量 × 單價"""
-        row = self.iteminformation_table.rowCount()  # 取得新列索引
-        self.iteminformation_table.insertRow(row)  # 插入新列
-
-        catalog_items = db.get_catalog_items()  # 向 database 取得常用品名清單
+    def set_input_row(self):
+        """在 iteminformationinput_table 建立唯一一列輸入元件，並自動計算數量 × 單價"""
+        self.iteminformationinput_table.insertRow(0)  # 初始化一列
 
         combo = QComboBox()  # 欄 0：品名下拉選單
         combo.setEditable(True)  # 允許選取或自行輸入
         combo.addItem("")  # 空白選項
-        combo.addItems(catalog_items)  # 填入常用品名
-        self.iteminformation_table.setCellWidget(row, 0, combo)  # 放入第 0 欄
+        combo.addItems(db.get_catalog_items())  # 填入資料庫常用品名
+        self.iteminformationinput_table.setCellWidget(0, 0, combo)  # 放入第 0 欄
 
         for col in [1, 2, 3, 4, 5, 6, 7, 9]:  # 建立外徑、厚度、角度、內徑、齒數、數量、單價、備註輸入框
             le = QLineEdit()  # 建立文字輸入框
             if col in [1, 2, 3, 4, 5, 6, 7]:  # 數值欄位靠右對齊
                 le.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if col in [6, 7]:  # 數量（欄 6）或單價（欄 7）變動時重算該列金額
-                le.textChanged.connect(lambda _, r=row: self.recalculate_row(r))
-            self.iteminformation_table.setCellWidget(row, col, le)  # 放入對應欄位
+            if col in [COL_QTY, COL_PRICE]:  # 數量或單價變動時重算金額
+                le.textChanged.connect(self.recalculate_input_amount)
+            self.iteminformationinput_table.setCellWidget(0, col, le)  # 放入對應欄位
 
-        amount_item = QTableWidgetItem("0")  # 欄 8：金額（對應 Item.amount，唯讀）
+        amount_item = QTableWidgetItem("")  # 欄 8：金額（數量 × 單價，自動算，唯讀）
         amount_item.setFlags(amount_item.flags() & ~Qt.ItemFlag.ItemIsEditable)  # 設為唯讀
         amount_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)  # 靠右對齊
-        self.iteminformation_table.setItem(row, 8, amount_item)  # 放入第 8 欄
+        self.iteminformationinput_table.setItem(0, COL_AMOUNT, amount_item)  # 放入第 8 欄
 
-    @staticmethod
-    def _to_number(text: str, dtype: type, allow_none_if_empty: bool = False):
-        """將字串轉成 int 或 float；空白時依需求回傳 None 或預設零值"""
-        t = text.strip()  # 去除前後空白
-        if not t:  # 空字串處理
-            return None if allow_none_if_empty else (0 if dtype is int else 0.0)
+    def _input_text(self, col: int) -> str:
+        """取得輸入表第 col 欄的文字：品名是下拉選單、金額是一般儲存格、其他是輸入框"""
+        if col == COL_AMOUNT:
+            return self.iteminformationinput_table.item(0, col).text().strip()
+        widget = self.iteminformationinput_table.cellWidget(0, col)
+        if isinstance(widget, QComboBox):
+            return widget.currentText().strip()
+        return widget.text().strip()
+
+    def recalculate_input_amount(self):
+        """輸入表的數量或單價改了：重算金額；有一個沒填或不是數字，金額就留空白"""
         try:
-            if dtype is int:  # 轉整數
-                return int(float(t))
-            return float(t)  # 轉浮點數
-        except ValueError:  # 無法轉數字時的防呆回傳
-            return None if allow_none_if_empty else (0 if dtype is int else 0.0)
+            quantity = parse_number(self._input_text(COL_QTY), int)
+            unit_price = parse_number(self._input_text(COL_PRICE), int)
+        except ValueError:
+            quantity = unit_price = None
+        text = "" if quantity is None or unit_price is None else str(quantity * unit_price)
+        self.iteminformationinput_table.item(0, COL_AMOUNT).setText(text)
 
-    def recalculate_row(self, row: int):
-        """重新計算指定品項列的金額（quantity × unit_price），並更新整張單總金額"""
-        qty_widget = self.iteminformation_table.cellWidget(row, 6)  # 取得數量輸入框
-        price_widget = self.iteminformation_table.cellWidget(row, 7)  # 取得單價輸入框
-        amount_item = self.iteminformation_table.item(row, 8)  # 取得金額儲存格
-        if not (qty_widget and price_widget and amount_item):  # 元件未齊全則返回
+    def add_item_row(self):
+        """
+        按「新增」時呼叫：
+            1. 讀輸入表那一列，檢查有沒有填錯（品名、數量、單價必填；數字欄要是數字）
+            2. 沒問題就加到顯示表最下面一列
+            3. 清空輸入表，更新總金額
+        """
+        texts = [self._input_text(col) for col in range(len(ITEM_COLUMNS))]
+
+        errors = []
+        for col, (title, _attr, kind) in enumerate(ITEM_COLUMNS):
+            if kind is str or col == COL_AMOUNT:  # 文字欄不用檢查；金額是自動算的
+                continue
+            try:
+                parse_number(texts[col], kind)
+            except ValueError:
+                errors.append(f"「{title}」不是正確的數字：{texts[col]}")
+        for col, title in ((COL_NAME, "品名"), (COL_QTY, "數量"), (COL_PRICE, "單價")):
+            if texts[col] == "":
+                errors.append(f"沒有填{title}")
+        if errors:
+            QMessageBox.warning(self.window, "資料有誤", "\n".join(errors))
             return
 
-        quantity = self._to_number(qty_widget.text(), int)  # 取得數量
-        unit_price = self._to_number(price_widget.text(), int)  # 取得單價
-        amount = int(round(quantity * unit_price))  # 計算單列金額
-        amount_item.setText(str(amount))  # 更新單列金額顯示
-        self.recalculate_grand_total()  # 更新整張單總金額
+        table = self.iteminformationshow_table
+        row = table.rowCount()  # 新的一列加在最下面
+        table.insertRow(row)
+        for col, text in enumerate(texts):
+            cell = QTableWidgetItem(text)
+            if col != COL_NAME and col != COL_NOTE:  # 數值欄位靠右對齊
+                cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            table.setItem(row, col, cell)
 
-    def recalculate_grand_total(self):
-        """加總所有品項列的金額，更新 sum_lineedit"""
-        total = 0  # 總金額累加器
-        for r in range(self.iteminformation_table.rowCount()):  # 逐列走訪品項表
-            item = self.iteminformation_table.item(r, 8)  # 取得第 r 列金額儲存格
-            if item:
-                total += self._to_number(item.text(), int)  # 累加金額
-        if self.sum_lineedit is not None:
-            self.sum_lineedit.setText(str(total))  # 更新總金額顯示框
+        self.clear_input_row()
+        self.update_total()
 
-    def _get_cell_text(self, row: int, col: int) -> str:
-        """取得 iteminformation_table 中某一格的文字內容"""
-        widget = self.iteminformation_table.cellWidget(row, col)  # 先取 CellWidget
-        if isinstance(widget, QComboBox):  # 下拉選單
-            return widget.currentText().strip()
-        if isinstance(widget, QLineEdit):  # 單行輸入框
-            return widget.text().strip()
-        item = self.iteminformation_table.item(row, col)  # 一般儲存格
-        return item.text().strip() if item else ""
+    def remove_item_row(self):
+        """按 🗑️ 時呼叫：刪掉顯示表選到的那一列"""
+        rows = self.iteminformationshow_table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.information(self.window, "沒有選擇", "請先在下面的表格點選要刪除的那一列。")
+            return
+        self.iteminformationshow_table.removeRow(rows[0].row())
+        self.update_total()
+
+    def clear_input_row(self):
+        """清空輸入表那一列"""
+        for col in range(len(ITEM_COLUMNS)):
+            widget = self.iteminformationinput_table.cellWidget(0, col)
+            if isinstance(widget, QComboBox):
+                widget.setCurrentIndex(0)  # 品名回到空白選項
+                widget.setEditText("")
+            elif isinstance(widget, QLineEdit):
+                widget.clear()
+        self.iteminformationinput_table.item(0, COL_AMOUNT).setText("")
+
+    def update_total(self):
+        """加總顯示表每一列的金額，顯示在 sum_label"""
+        table = self.iteminformationshow_table
+        total = sum(int(table.item(r, COL_AMOUNT).text()) for r in range(table.rowCount()))
+        self.sum_label.setText(f"{total:,}")  # {:,} 加千分位逗號，例如 12345 → 12,345
 
     def _get_order_date_str(self) -> str:
         """從 dateEdit 取得 'YYYY-MM-DD' 日期字串"""
-        if self.dateEdit is not None and hasattr(self.dateEdit, "date"):
-            return self.dateEdit.date().toString("yyyy-MM-dd")  # 轉換為資料庫日期格式
-        return ""
+        return self.dateEdit.date().toString("yyyy-MM-dd")  # 轉換為資料庫日期格式
 
     def save_entry(self):
-        """按下儲存：整理 company_id、order_date 與品項列成 Quote，呼叫 db.add_quote，成功後通知主視窗"""
-        company_id = self.company_lineedit.text().strip() if self.company_lineedit else ""  # 取得公司編號
+        """按下儲存：把顯示表的每一列組成 Item，加上公司、日期組成 Quote，呼叫 db.add_quote，成功後通知主視窗"""
+        company_id = self.company_lineedit.text().strip()  # 取得公司編號
         order_date = self._get_order_date_str()  # 取得單據日期
 
         if not company_id:  # 檢查公司編號是否已填
             QMessageBox.warning(self.window, "欄位未完整", "請先輸入「公司編號」。")
             return
-        if not order_date:  # 檢查日期是否有效
-            QMessageBox.warning(self.window, "日期未完整", "請確認「日期」欄位。")
-            return
 
-        items: list[Item] = []  # 存放這張單的所有 Item 物件
-        for r in range(self.iteminformation_table.rowCount()):  # 逐列讀取品項表格
-            raw_vals = [self._get_cell_text(r, c) for c in range(len(ITEM_COLUMNS))]  # 抓出該列 10 欄文字
-            row_data = dict(zip(ITEM_KEYS, raw_vals))  # 配對成以 Item 屬性名稱為 key 的字典
-
-            # 若整列主要欄位皆為空，則跳過不寫入
-            if not any(
-                row_data[k]
-                for k in [
-                    "item_name",
-                    "outer_diameter",
-                    "thickness",
-                    "angle",
-                    "inner_diameter",
-                    "teeth",
-                    "quantity",
-                    "unit_price",
-                    "note",
-                ]
-            ):
-                continue
-
-            quantity = self._to_number(row_data["quantity"], int)  # 數量
-            unit_price = self._to_number(row_data["unit_price"], int)  # 單價
-            amount = (
-                self._to_number(row_data["amount"], int)
-                if row_data["amount"]
-                else int(round(quantity * unit_price))
-            )  # 金額
-
-            # 依 Item 建構子參數順序建立 Item 物件
-            item_obj = Item(
-                row_data["item_name"],
-                quantity,
-                unit_price,
-                amount,
-                self._to_number(row_data["outer_diameter"], float, allow_none_if_empty=True),
-                self._to_number(row_data["thickness"], float, allow_none_if_empty=True),
-                self._to_number(row_data["angle"], float, allow_none_if_empty=True),
-                self._to_number(row_data["inner_diameter"], float, allow_none_if_empty=True),
-                self._to_number(row_data["teeth"], int, allow_none_if_empty=True),
-                row_data["note"],
-            )
-            items.append(item_obj)  # 加入品項清單
-
-        if not items:  # 若没有任何有效品項列
-            QMessageBox.warning(self.window, "無品項資料", "請至少填寫一列品項資訊再儲存。")
+        table = self.iteminformationshow_table
+        if table.rowCount() == 0:  # 顯示表沒有任何品項
+            QMessageBox.warning(self.window, "無品項資料", "請先在上面的表格填好品項，按「新增」加到下面，再儲存。")
             return
 
         company = db.get_company(company_id)  # 取得公司資料（要用公司名稱）
         if company is None:  # 公司編號尚未建檔
             QMessageBox.warning(self.window, "儲存失敗", f"公司編號「{company_id}」尚未建檔。")
             return
+
+        items: list[Item] = []  # 存放這張單的所有 Item 物件
+        for r in range(table.rowCount()):
+            # 每一欄照 ITEM_COLUMNS 的型別轉好，變成 {"item_name": "鋸片", "quantity": 2, ...}
+            # （按「新增」時已經檢查過，這裡不會轉失敗）
+            values = {attr: table.item(r, col).text() if kind is str
+                      else parse_number(table.item(r, col).text(), kind)
+                      for col, (_title, attr, kind) in enumerate(ITEM_COLUMNS)}
+            items.append(Item(**values))  # Item(item_name="鋸片", quantity=2, ...)
 
         quote = Quote(company_id, order_date, company.name, items)  # 建立銷貨單物件
         status = db.add_quote(quote)  # 呼叫 db.add_quote 存入資料庫
@@ -280,24 +278,9 @@ class AddPage:
             QMessageBox.warning(self.window, "儲存失敗", f"發生未預期的狀態：{status}")
 
     def clear_entry_form(self):
-        """儲存成功後，清空公司編號、品項列輸入與總金額"""
-        if self.company_lineedit is not None:
-            self.company_lineedit.clear()  # 清空公司編號輸入框
-        if isinstance(self.company_comboBox, QComboBox):
-            self.company_comboBox.setCurrentIndex(0)  # 重設公司選單
-        elif hasattr(self.company_comboBox, "setText"):
-            self.company_comboBox.setText("")  # 清空公司名稱顯示
-
-        for r in range(self.iteminformation_table.rowCount()):  # 逐列清空品項表
-            for c in range(len(ITEM_COLUMNS)):
-                w = self.iteminformation_table.cellWidget(r, c)
-                if isinstance(w, QComboBox):
-                    w.setCurrentIndex(0)  # 重設品名下拉選單
-                elif isinstance(w, QLineEdit):
-                    w.clear()  # 清空文字輸入框
-            amt_item = self.iteminformation_table.item(r, 8)
-            if amt_item:
-                amt_item.setText("0")  # 重設單列金額為 "0"
-
-        if self.sum_lineedit is not None:
-            self.sum_lineedit.setText("0")  # 重設整張單總金額為 "0"
+        """儲存成功後，清空公司編號、公司名稱、兩個表格與總金額"""
+        self.company_lineedit.clear()  # 清空公司編號輸入框
+        self.company_label.clear()  # 清空公司名稱顯示
+        self.clear_input_row()
+        self.iteminformationshow_table.setRowCount(0)
+        self.update_total()
