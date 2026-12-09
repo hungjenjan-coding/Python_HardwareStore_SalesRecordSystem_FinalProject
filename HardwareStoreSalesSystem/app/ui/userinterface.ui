@@ -322,6 +322,9 @@ font-family: &quot;Microsoft JhengHei&quot;</string>
          <string notr="true">font-size: 18px; 
 font-family: &quot;Microsoft JhengHei&quot;</string>
         </property>
+        <property name="displayFormat">
+         <string>yyyy/M/d</string>
+        </property>
         <property name="calendarPopup">
          <bool>true</bool>
         </property>

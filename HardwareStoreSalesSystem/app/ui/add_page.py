@@ -1,6 +1,7 @@
 """
 第 1 頁「新增估價單」：填公司編號、日期、品項 → 按「儲存」存成一張銷貨單。
 
+按 Enter：輸入列每一格按 Enter 跳到下一格，最後一格（備註）按 Enter 等於按「新增」，游標回到品名。
 稅金：品名選「稅金」（品名有「稅」字）時，其他格都不能填，由程式算「下面表格其他品項加總 × TAX_RATE」，
       只能按「新增」；加進去之後，其他品項有新增、刪除，稅金那列會自動重算，並且固定放在最下面。
 
@@ -77,6 +78,9 @@ COL_QTY = 6      # 數量
 COL_PRICE = 7    # 單價
 COL_AMOUNT = 8   # 金額
 COL_NOTE = 9     # 備註
+
+# 輸入列按 Enter 跳格的順序（金額是自動算的，跳過）；最後一格（備註）按 Enter = 按「新增」
+INPUT_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, COL_NOTE]
 
 
 def parse_number(text: str, kind: type):
@@ -169,6 +173,9 @@ class AddPage:
         combo.addItem("")  # 空白選項
         combo.addItems(db.get_catalog_items())  # 填入資料庫常用品名
         combo.currentTextChanged.connect(self.on_item_name_changed)  # 選到稅金時鎖住其他格、自動算
+        # 按 Enter 時不要把打的字加進下拉選單（預設會），選單只放資料庫的常用品名
+        combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        combo.lineEdit().returnPressed.connect(lambda: self.on_input_enter(0))
         self.iteminformationinput_table.setCellWidget(0, 0, combo)  # 放入第 0 欄
 
         for col in [1, 2, 3, 4, 5, 6, 7, 9]:  # 建立外徑、厚度、角度、內徑、齒數、數量、單價、備註輸入框
@@ -177,12 +184,34 @@ class AddPage:
                 le.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if col in [COL_QTY, COL_PRICE]:  # 數量或單價變動時重算金額
                 le.textChanged.connect(self.recalculate_input_amount)
+            # lambda 裡的 c=col 是先記住這一輪的欄位，不然每一格都會拿到最後一個 col
+            le.returnPressed.connect(lambda c=col: self.on_input_enter(c))  # 按 Enter 跳下一格
             self.iteminformationinput_table.setCellWidget(0, col, le)  # 放入對應欄位
 
         amount_item = QTableWidgetItem("")  # 欄 8：金額（數量 × 單價，自動算，唯讀）
         amount_item.setFlags(amount_item.flags() & ~Qt.ItemFlag.ItemIsEditable)  # 設為唯讀
         amount_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)  # 靠右對齊
         self.iteminformationinput_table.setItem(0, COL_AMOUNT, amount_item)  # 放入第 8 欄
+
+    def on_input_enter(self, col):
+        """
+        輸入列某一格按 Enter：
+            跳到下一個可以填的格子（稅金模式下其他格都鎖住，會直接跳到最後）；
+            後面沒有可以填的格子了（最後一格備註，或稅金的品名）→ 等於按「新增」
+        """
+        table = self.iteminformationinput_table
+        for next_col in INPUT_ORDER[INPUT_ORDER.index(col) + 1:]:
+            widget = table.cellWidget(0, next_col)
+            if widget.isEnabled():
+                widget.setFocus()
+                if isinstance(widget, QLineEdit):
+                    widget.selectAll()   # 原本有字的話整個選起來，直接打就會蓋掉
+                return
+        self.add_item_row()
+
+    def _focus_first_input(self):
+        """游標回到品名，準備打下一個品項"""
+        self.iteminformationinput_table.cellWidget(0, 0).setFocus()
 
     def _input_text(self, col: int) -> str:
         """取得輸入表第 col 欄的文字：品名是下拉選單、金額是一般儲存格、其他是輸入框"""
@@ -304,6 +333,7 @@ class AddPage:
             self._append_show_row([self._input_text(col) for col in range(len(ITEM_COLUMNS))])
             self.clear_input_row()
             self.update_total()
+            self._focus_first_input()
             return
 
         texts = [self._input_text(col) for col in range(len(ITEM_COLUMNS))]
@@ -327,6 +357,7 @@ class AddPage:
         self.clear_input_row()
         self.update_tax_row()   # 有稅金的話重算，並移回最下面
         self.update_total()
+        self._focus_first_input()   # 游標回到品名，可以接著打下一個品項
 
     def remove_item_row(self):
         """按 🗑️ 時呼叫：刪掉顯示表選到的那一列"""
