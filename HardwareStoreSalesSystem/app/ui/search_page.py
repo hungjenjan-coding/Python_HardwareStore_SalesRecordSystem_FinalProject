@@ -322,6 +322,10 @@ class SearchPage:
         print('search_page.py SearchPage._connect_signals()')
         self.company_lineedit_2.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
         self.search_pushbutton.clicked.connect(self.refresh_query_table)
+        # 日期、品名一改就自動重新查詢
+        self.startdate_dateedit.dateChanged.connect(self.refresh_query_table)
+        self.enddate_dateedit.dateChanged.connect(self.refresh_query_table)
+        self.itemname_combobox.currentTextChanged.connect(self.refresh_query_table)
         self.iteminformation_table_2.itemSelectionChanged.connect(self._on_selection_changed)
         self.iteminformation_table_2.itemChanged.connect(self._on_item_changed)
         self.trash_pushbutton_2.clicked.connect(self.delete_order)
@@ -341,6 +345,8 @@ class SearchPage:
             company = db.get_company(company_id)  # 回傳 Company 物件或 None
             display_text = company.name if company is not None else "查無此公司"
             self.company_label_2.setText(display_text)  # 填入顯示文字
+            if company is not None:   # 確定有這家公司才自動查詢（打到一半的編號不查）
+                self.refresh_query_table()
 
     # ---------- 查詢 ----------
 

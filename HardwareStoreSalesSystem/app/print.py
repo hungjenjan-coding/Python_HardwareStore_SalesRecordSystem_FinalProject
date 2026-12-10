@@ -176,7 +176,9 @@ def _render_invoice(data):
     """用模板產生一張 A6 請款單，回傳它內文的 XML 元素（不含頁面設定）"""
     print('print.py _render_invoice()')
     doc = DocxTemplate(INVOICE_TEMPLATE_DIR)
-    doc.render(data)
+    # autoescape=True：docxtpl 預設不跳脫特殊字元，公司名稱若有 & < >（例如 "A&B"），
+    # 產生的 XML 會壞掉，那一行文字整個消失而且不報錯。打開它，這些字元會自動轉成 &amp; &lt; &gt;
+    doc.render(data, autoescape=True)
     body = doc.docx.element.body
     return [deepcopy(el) for el in body if el.tag != qn("w:sectPr")]
 
@@ -369,7 +371,8 @@ def print_labels(companies, skip=0, out_name="地址標籤.docx"):
     rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]   # 每兩格組成一列
 
     doc = DocxTemplate(LABEL_TEMPLATE_DIR)
-    doc.render({"rows": rows})
+    # autoescape=True：理由同 _render_invoice。標籤上的公司名稱、地址也可能含 & < >，不跳脫會整格文字消失
+    doc.render({"rows": rows}, autoescape=True)
 
     
     out_path = os.path.join(EXPORT_DIR, out_name)

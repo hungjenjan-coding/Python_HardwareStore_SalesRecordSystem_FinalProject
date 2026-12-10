@@ -1,7 +1,9 @@
 """
-note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、company_page.py、search_page.py）的小抄
+note_ui.py —— app/ui/ 底下五個檔案的小抄
+    mainwindow.py（主視窗）、add_page.py（第 1 頁）、search_page.py（第 2 頁）、company_page.py（第 3 頁）、
+    source_dialog.py（存檔時跳出的「標記加工 / 庫存」視窗，新增頁用，查詢頁的「分類」欄也共用它的文字）
 
-【範圍】這四個檔案裡用到的「非標準函式庫」東西：PyQt6，以及專案自己寫的 app.database / app.models /
+【範圍】這五個檔案裡用到的「非標準函式庫」東西：PyQt6，以及專案自己寫的 app.database / app.models /
         app.paths / app.print 的「呼叫方式」。
         標準函式庫（html、decimal、os、sys…）不在這裡。
 
@@ -27,7 +29,8 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
    12. QTableWidget 表格（最複雜，分成 12-A ~ 12-H）
    13. 對齊、旗標等「列舉」（Qt.xxx.yyy）
    14. QMessageBox 訊息框
-   15. QToolTip 滑鼠旁的小提示
+   14-B. QDialog 自訂彈出視窗（QVBoxLayout、QDialogButtonBox）
+   15. 滑鼠提示：QToolTip（自動消失的通知）與 setToolTip（停在元件上的說明）
    16. 視窗本身：QMainWindow、QScrollArea、螢幕大小
    17. 啟動程式（main.py）：QApplication
    18. 專案自己的函式（給介面層呼叫的）速查
@@ -43,6 +46,8 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #     主視窗      → mainwindow.py 的 MyApp(QMainWindow)：載入 .ui、建立三個「頁面控制 class」
 #     每一頁      → add_page.py / search_page.py / company_page.py 各一個 class：
 #                   只負責「找出這一頁的元件、按了會做什麼」，本身不是畫面
+#     共用的小視窗 → source_dialog.py：不是頁面，是「需要時才跳出來」的彈出視窗（QDialog，第 14-B 節），
+#                   以及兩頁共用的小函式（分類文字 ↔ 資料庫值的轉換）
 #
 # 【主視窗形狀】
 #   from PyQt6 import uic
@@ -78,7 +83,16 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   例：mainwindow.py
 #       self.searchpage = SearchPage(self)
 #       self.addpage = AddPage(self, on_quote_saved=self.searchpage.refresh_query_table)
+#       self.companypage = CompanyPage(self)            # 第 3 頁目前沒有要通知誰，所以沒有回呼參數
 #       → 「新增估價單存好之後，叫查詢頁重新查詢」這種跨頁的事，由主視窗接線，頁面彼此不認識。
+#
+#   【回呼（callback）怎麼運作】以 on_quote_saved 為例：
+#     1. 主視窗建立本頁時，把「函式本身」傳進來（後面沒有括號，不是執行結果）：
+#          AddPage(self, on_quote_saved=self.searchpage.refresh_query_table)
+#     2. 本頁先存在 self.on_quote_saved，這時還不會執行
+#     3. 存檔成功之後才呼叫 self.on_quote_saved()，實際跑的就是 searchpage.refresh_query_table()
+#     好處：本頁不用 import、也不用認識查詢頁，要通知誰由主視窗決定；
+#           不給（預設 None）也能單獨使用，所以呼叫前要先檢查  is not None（呼叫 None 會 TypeError）。
 #
 # 底線開頭的名字（_find_widgets）只是慣例：「這是 class 內部用的，外面別直接呼叫」，Python 不會真的擋。
 
@@ -110,7 +124,9 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #         self.add_pushbutton = self.window.findChild(QPushButton, "add_pushbutton")   # 新增按鈕
 # 檢查：  找回來是 None → 通常是名字打錯，或型別選錯（QComboBox 的物件被當成 QLineEdit 找）。
 #         之後一用就會出現  AttributeError: 'NoneType' object has no attribute ...
-#         若某個元件有可能不存在，要先判斷：  if self.xxx is not None:
+#         本專案的 .ui 是固定的，元件一定存在，所以找到之後直接用，不再逐個檢查 is not None
+#         （以前有檢查，後來拿掉了，因為找不到時早點爆炸、早點發現名字打錯比較好）。
+#         只有「元件真的可能不存在」（例如不同版本的 .ui）才需要：  if self.xxx is not None:
 #
 # 【本專案用到的元件型別對照】（全部從 PyQt6.QtWidgets 匯入）
 #   型別             畫面上是什麼             Designer 裡叫什麼
@@ -145,9 +161,11 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   QLineEdit      textChanged               文字內容改變（打字、setText、clear 都算）  新的文字(str)
 #   QLineEdit      returnPressed             在框裡按 Enter                    無
 #   QComboBox      currentTextChanged        目前顯示的文字改變                新的文字(str)
-#   QRadioButton   toggled                   勾選狀態改變（勾、取消都算）      checked(bool)
+#   QDateEdit      dateChanged               日期改變（使用者選的、程式 setDate 的都算）  新的 QDate
+#   QRadioButton   toggled                  勾選狀態改變（勾、取消都算）      checked(bool)
 #   QTableWidget   itemSelectionChanged      選取的格子改變                    無
-#   QTableWidget   itemChanged               某一格的內容被改                  那一格 QTableWidgetItem
+#   QTableWidget   itemChanged               某一格的內容被改（⚠ 連 setToolTip、setText 都算，見下面旗子）  那一格 QTableWidgetItem
+#   QDialogButtonBox accepted / rejected     按了「確定」/「取消」類按鈕（第 14-B 節）    無
 #
 # 【函式參數數量不用跟訊號一樣】
 #   PyQt 會自動丟掉函式用不到的多餘參數，所以 def add_item_row(self): 接 clicked 沒問題；
@@ -158,6 +176,9 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   例：    for col in [1, 2, 3]:
 #               le.returnPressed.connect(lambda c=col: self.on_input_enter(c))
 #           radiobutton.toggled.connect(lambda checked, le=lineedit: le.setEnabled(not checked))
+#           le.textChanged.connect(lambda text, w=le: w.setToolTip(note_tip(text)))
+#              → textChanged 會傳新文字，所以第一個參數 text 吃掉它；w=le 留給自己的值。
+#                備註框打的字隨時變成滑鼠提示（add_page.py）
 #   為什麼要寫 c=col：lambda 裡的變數是「用到才去找」，不寫的話迴圈跑完每一個 lambda 都拿到最後一個 col。
 #                     寫成預設參數，等於「現在就把這一輪的值存起來」。
 #   小心：clicked 會多傳一個 checked(bool)，若寫 lambda c=col: ... 接 clicked，c 會被 checked 蓋掉！
@@ -173,6 +194,12 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   做法：self._updating = False 當旗子；程式要自己改格子前設 True，改完設回 False；
 #         槽函式開頭  if self._updating: return
 #   blockSignals 是「整個元件」安靜；旗子是「我的函式自己決定要不要理」，表格這種要靠旗子比較彈性。
+#   ⚠ 會觸發 itemChanged 的不只是改文字：cell.setToolTip(...) 也會（實測）。
+#     例（search_page.py 的 _on_item_changed）：備註格被改 → 要更新提示，但 setToolTip 又會再觸發自己：
+#         self._updating = True        # 先擋住
+#         cell.setToolTip(note_tip(cell.text()))
+#         self._updating = False
+#   這個旗子也保護 clearSpans / setRowCount / insertRow 重新填表時不要一直觸發重算。
 
 
 # =====================================================================================
@@ -183,7 +210,7 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   型別           讀取                             寫入                          清空
 #   QLineEdit      .text()                          .setText("字串")              .clear()
 #   QLabel         .text()                          .setText("字串")              .clear()
-#   QComboBox      .currentText()                   .setEditText("字串")(可編輯時) .setCurrentIndex(0)
+#   QComboBox      .currentText()                   .setCurrentText("字串") / .setEditText("字串")  .setCurrentIndex(0)
 #   QDateEdit      .date() → QDate                  .setDate(QDate)               —
 #   QRadioButton   .isChecked() → bool              .setChecked(True/False)       .setChecked(False)
 #   QTableWidget   .item(列, 欄).text()（見第 12 節）
@@ -250,6 +277,14 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 # 讀：       combo.currentText()                   # 目前顯示的文字（選的或打的都拿得到）
 # 寫 / 清：  combo.setCurrentIndex(0)              # 選第 0 個選項（0 開始數），例：回到空白選項
 #            combo.setEditText("")                 # 把可編輯框裡的字直接設成某字串
+#            combo.setCurrentText("庫存")          # 「讓它顯示成這個字」：用字串指定，不必知道是第幾個選項
+#                 例：combo.setCurrentText(source_to_text(item.source))
+#                 不可編輯的下拉：字串不在選項裡就沒反應（維持原樣）；
+#                 可編輯的下拉：不管在不在選項裡，都會直接把框裡的字改成那個字串（所以還要自己檢查合不合法，
+#                              search_page.py 存檔時就檢查「分類」只能是 加工 / 庫存 / 不算）。
+#                 可編輯時改字不一定會移動 currentIndex，所以讀值一律用 currentText()，不要靠 currentIndex。
+# 啟用 / 停用： combo.setEnabled(False)            # 變灰、不能選。例：稅金、運費那一列的「分類」固定停用
+#            combo.setEnabled(editable and needs_source(item.item_name))     # 條件可以直接放進去
 # 取得內部的輸入框（可編輯時才有）：  combo.lineEdit()   → QLineEdit，可以接 returnPressed
 #            例：combo.lineEdit().returnPressed.connect(lambda: self.on_input_enter(0))
 # 訊號：     combo.currentTextChanged.connect(函式)    # 函式會拿到新文字
@@ -268,6 +303,11 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   self.日期框.date()                               # → QDate（日期框現在的日期）
 #   QDate.toString("yyyy-MM-dd")                     # → 字串 "2026-12-11"（格式碼：yyyy 年、MM 月、dd 日）
 #   例：self.dateEdit.date().toString("yyyy-MM-dd")  # 轉成資料庫用的日期字串
+#
+# 訊號：self.日期框.dateChanged.connect(函式)       # 日期一變就呼叫（函式可以不收參數，PyQt 會丟掉多的）
+#   例：self.startdate_dateedit.dateChanged.connect(self.refresh_query_table)   # 改日期就自動重新查詢
+#   ⚠ setDate 也會觸發 dateChanged：要先設好預設日期（setDate），再 connect，
+#     不然初始化時會多查一次（search_page.py 就是 _setup_widgets 在前、_connect_signals 在後）。
 #
 # 注意：.ui 裡的預設日期是 2000/1/1，所以程式要在初始化時 setDate(QDate.currentDate())，
 #       否則查詢「開始～結束」會只剩 2000/1/1 一天。
@@ -299,7 +339,7 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   self.按鈕.setEnabled(False)                 # 停用（變灰、按不了）；True 恢復
 #   self.按鈕.setIcon(QIcon(圖片路徑))          # 設定按鈕上的圖示。
 #                                               # 例：self.trash_pushbutton.setIcon(QIcon(asset_path("trash.png")))
-#   self.按鈕.setToolTip("說明文字")            # 滑鼠停在按鈕上時出現的說明
+#   self.按鈕.setToolTip("說明文字")            # 滑鼠停在按鈕上時出現的說明（第 15 節有詳細）
 #   任何元件都能用：  .setToolTip(...)、.setEnabled(...)、.setFocus()
 #
 # QIcon(路徑字串)：用圖片檔做圖示。路徑用 asset_path("檔名")（第 18 節）才不會因為執行位置不同找不到。
@@ -324,6 +364,12 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   表格.insertRow(位置)                               # 在該位置插入空白列；加在最後：insertRow(表格.rowCount())
 #   表格.removeRow(列號)                               # 刪除那一列
 #   表格.verticalHeader().setVisible(False)            # 藏起左邊的列號（1、2、3…）
+#   表格.verticalHeader().setDefaultSectionSize(43)    # 每一列的預設高度（像素）；43 = 跟 .ui 的表格列高一樣
+#   表格.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+#                                                      # 所有欄位平均撐滿表格寬度（from PyQt6.QtWidgets import QHeaderView）
+#   用程式新建表格時，列數、欄數可以直接給：  QTableWidget(列數, 欄數)    例：QTableWidget(len(items), 4)
+#   表格內容比表格寬 → 下方自動出現橫向捲軸。查詢頁最後一欄「分類」就是故意放在可視範圍外，
+#   平常看不到，要改的時候再拉橫向捲軸過去（第 11 欄，欄號 COL_SOURCE = 10）。
 #
 # ---------- 12-B 格子：QTableWidgetItem ----------
 #   cell = QTableWidgetItem("要顯示的文字")             # 建立一個格子物件（文字一定要是 str）
@@ -332,6 +378,9 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   cell.text()  /  cell.setText("新文字")              # 讀 / 寫格子文字
 #   cell.row()  /  cell.column()                        # 這格在第幾列 / 第幾欄（itemChanged 的槽函式用它判斷改的是哪格）
 #   cell.setTextAlignment(對齊)                          # 例：Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter（第 13 節）
+#   cell.setToolTip(文字)                                # 滑鼠停在這格上時顯示的提示（可放 HTML，第 15 節）；"" = 不顯示
+#                                                        # 例：cell.setToolTip(note_tip(text))   備註格太小看不完時，停上去看全文
+#                                                        # ⚠ 會觸發 itemChanged（第 4 節的旗子）
 #   安全取文字的一般化寫法（格子可能是 None）：
 #       cell = 表格.item(列, 欄)
 #       文字 = cell.text().strip() if cell else ""
@@ -340,6 +389,15 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   表格.setCellWidget(列, 欄, 元件)                    # 例：table.setCellWidget(0, 0, combo)
 #   表格.cellWidget(列, 欄)                             # → 放進去的元件 或 None
 #   這種格子要用 cellWidget 取元件，再用該元件自己的方法讀值（第 5 節），不能用 item()。
+#   放元件的格子，內容被改時發的是「元件自己的訊號」（QComboBox 的 currentTextChanged…），不是表格的 itemChanged。
+#   例（search_page.py 的「分類」欄，第 COL_SOURCE 欄）：
+#       combo = QComboBox()
+#       combo.setEditable(True); combo.addItems(SOURCE_TEXTS); combo.setCurrentText(source_to_text(item.source))
+#       combo.setEnabled(editable and needs_source(item.item_name))
+#       table.setCellWidget(row, COL_SOURCE, combo)
+#       … 之後讀：  table.cellWidget(row, COL_SOURCE).currentText().strip()
+#       … 品名被改成稅金：  combo = table.cellWidget(cell.row(), COL_SOURCE); combo.setCurrentText("不算"); combo.setEnabled(False)
+#   所以一列裡「前 10 欄是 QTableWidgetItem、最後一欄是元件」是可以混用的。
 #
 # ---------- 12-D 格子的「旗標 flags」：能不能編輯 ----------
 #   cell.flags()                                       # → 這格目前的能力組合
@@ -347,6 +405,10 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   拿掉「可編輯」（變唯讀）：  cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
 #   加回「可編輯」：            cell.setFlags(cell.flags() | Qt.ItemFlag.ItemIsEditable)
 #   讀法：flags 像一串開關；  & ~X = 關掉 X，  | X = 打開 X。
+#   整個直接「覆蓋成只有啟用」：  cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
+#       → 看得到、但不能編輯，也不能被選取（實測：editable、selectable 都是 False）。
+#       source_dialog.py 用它做「只能看」的品名 / 數量 / 單價格。
+#       對比：  & ~ItemIsEditable 只拿掉「可編輯」，仍然可以被選取（查詢頁需要選到整列，所以用這種）。
 #
 # ---------- 12-E 整張表的行為 ----------
 #   表格.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -398,7 +460,7 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #
 #   對齊（Qt.AlignmentFlag）   AlignLeft、AlignRight、AlignCenter（水平垂直都置中）、AlignVCenter（只垂直置中）
 #       組合用 |：  Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-#   格子旗標（Qt.ItemFlag）    ItemIsEditable（能不能編輯）
+#   格子旗標（Qt.ItemFlag）    ItemIsEditable（能不能編輯）、ItemIsEnabled（啟用，沒有它就是灰的）
 #   格子資料角色（Qt.ItemDataRole）  UserRole（自己放資料用）
 #   視窗狀態（Qt.WindowState）  WindowMaximized（最大化）
 #
@@ -410,6 +472,9 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #       QMessageBox.StandardButton.Yes
 #       QMessageBox.ButtonRole.AcceptRole / RejectRole
 #       QFrame.Shape.NoFrame
+#       QHeaderView.ResizeMode.Stretch                      （欄位平均撐滿）
+#       QDialog.DialogCode.Accepted                         （彈出視窗 exec() 的結果：按了確定）
+#       QDialogButtonBox.StandardButton.Ok / Cancel         （標準按鈕，用 | 組合）
 #   遇到不認得的列舉時的規則：列舉的第一段是「它屬於哪個類別」，接著是分類名，最後才是值。
 
 
@@ -446,8 +511,93 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 
 
 # =====================================================================================
-# 15. QToolTip 滑鼠旁的小提示（自動消失，不用按確定）
+# 14-B. QDialog 自訂彈出視窗（source_dialog.py）
 # =====================================================================================
+# 什麼時候用：QMessageBox 只能放文字和按鈕；要在彈出視窗裡放「表格、下拉選單、輸入框」就自己做一個 QDialog。
+# from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QLabel, QHeaderView
+#
+# 【形狀：繼承 QDialog 的 class】
+#   class 視窗名稱(QDialog):
+#       def __init__(self, parent, 要處理的資料):
+#           super().__init__(parent)               # parent 傳主視窗，彈出視窗才會蓋在它上面、置中
+#           self.setWindowTitle("標題")
+#           self.setStyleSheet(樣式字串)            # 外觀（Qt 的 CSS，見下面）
+#           self.resize(寬, 高)                     # 初始大小（像素）
+#           layout = QVBoxLayout(self)             # 直式排版：之後 addWidget 的東西由上往下排；傳 self = 排在這個視窗上
+#           layout.addWidget(QLabel("說明文字"))     # QLabel("字") 建立時就可以直接給文字
+#           self.table = QTableWidget(列數, 欄數)    # 建立元件
+#           layout.addWidget(self.table)
+#           buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+#           buttons.button(QDialogButtonBox.StandardButton.Ok).setText("確定儲存")    # 改按鈕上的字
+#           buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+#           buttons.accepted.connect(self.accept)  # 按「確定」→ 關視窗，結果 = Accepted
+#           buttons.rejected.connect(self.reject)  # 按「取消」→ 關視窗，結果 = Rejected
+#           layout.addWidget(buttons)
+#       def apply_choices(self): ...               # 自己加的函式：把使用者的選擇寫回資料
+#
+# 【形狀：使用它】
+#   dialog = 視窗名稱(self.window, 資料)
+#   if dialog.exec() != QDialog.DialogCode.Accepted:     # exec() 顯示視窗並「卡住等使用者按」，關閉後回傳結果
+#       return False                                     # 按了取消或直接關掉 → 當作放棄
+#   dialog.apply_choices()                               # 按了確定 → 取出選擇
+#   （和 QMessageBox 一樣是「模態」：視窗開著時，後面的主視窗不能操作。）
+#
+# 【把整件事包成一個函式，呼叫端最簡單】（ask_sources）
+#   def ask_sources(parent, items):
+#       ...開視窗、等使用者...
+#       return True / False                              # True = 按了確定；False = 取消
+#   呼叫端（add_page.py 的 save_entry）：
+#       if not ask_sources(self.window, items):          # 取消 → 不存，回來繼續改
+#           return
+#       # 往下走 = 使用者確認過了，item.source 已經被填好
+#   設計重點：視窗直接「改傳進來的物件」（item.source = ...），呼叫端不用再接收回傳值。
+#
+# 【排版 Layout 觀念】
+#   QVBoxLayout = 由上往下堆；（還有 QHBoxLayout = 由左往右，本專案沒用到）。
+#   不用 Qt Designer 的時候，元件的位置和大小就靠 layout 決定；.ui 載入的頁面是用「固定座標」，不是 layout。
+#   視窗縮放時，表格會自動撐滿剩餘空間，所以按鈕永遠在最下面。
+#
+# 【樣式字串 setStyleSheet（Qt 的 CSS）】
+#   DIALOG_STYLE = """
+#   QWidget { font-size: 22px; font-family: "Microsoft JhengHei"; }      # 所有元件的字型
+#   QHeaderView::section { font-size: 22px; font-weight: bold; background-color: #575785; color: white; padding: 6px; }
+#                                                                        # 表格標題列（::section 是標題的每一格）
+#   QPushButton { min-width: 140px; min-height: 44px; }                  # 按鈕最小尺寸
+#   """
+#   視窗.setStyleSheet(DIALOG_STYLE)   形狀：「元件型別 { 屬性: 值; }」，對這個視窗和它底下所有元件生效。
+#   （上面每行後面的 # 說明只是這份小抄加的；真正的樣式字串裡要寫註解得用 /* ... */，不能用 #。）
+#
+# 【配套的小函式（source_dialog.py，頁面也會用）】
+#   needs_source("品名")     → True/False   稅金、運費（品名含「稅」「運費」）不用問，存 None
+#   source_to_text(值)       → 資料庫的 None 顯示「不算」，"加工"/"庫存" 原樣
+#   text_to_source("文字")   → 反過來：「不算」→ None
+#   SOURCE_TEXTS            → ["加工", "庫存", "不算"]（下拉選單的選項）；NO_SOURCE_TEXT = "不算"
+#   default_source("品名")   → 同一品名上次選的（db.get_last_source），從來沒選過就是 "庫存"
+#   這種「顯示文字 ↔ 資料庫值」的互轉函式，集中在一個地方，兩頁才不會各寫一套、不一致。
+
+
+# =====================================================================================
+# 15. 滑鼠提示：QToolTip（自動消失的通知）與 setToolTip（停在元件上的說明）
+# =====================================================================================
+# 兩種不同的東西，都叫 tooltip：
+#   A. 元件.setToolTip(文字)         滑鼠「停在那個元件上」才出現的說明；元件自己記著，每次停上去都會出現
+#   B. QToolTip.showText(...)        「程式主動叫它現在跳出來」，指定位置與時間，時間到自動消失（下面詳細）
+#
+# 【A. setToolTip：元件的說明文字】（任何元件、表格格子 QTableWidgetItem 都有）
+#   形狀：  元件.setToolTip("說明文字")          元件.toolTip() → 讀出目前的提示
+#   空字串 "" = 不顯示提示（等於移除）。例：備註是空的就不需要提示
+#   可以放 HTML 改字體大小：  "<span style='font-size:25pt;'>完整備註</span>"
+#   例（add_page.py / search_page.py 的 note_tip）：
+#       def note_tip(note, font_pt=25):
+#           if not note:
+#               return ""                                            # 空備註 → 不顯示
+#           return f"<span style='font-size:{font_pt}pt;'>{html.escape(note)}</span>"
+#       cell.setToolTip(note_tip(item.note))                         # 備註格太小看不完 → 停上去看全文
+#       le.textChanged.connect(lambda text, w=le: w.setToolTip(note_tip(text)))   # 輸入框：打字時提示跟著更新
+#   html.escape（標準函式庫）：避免備註裡的 < > & 被當成 HTML 標籤（提示是用 HTML 顯示的）。
+#   ⚠ 表格的 cell.setToolTip 會觸發 itemChanged（第 4 節）。
+#
+# 【B. QToolTip.showText：主動跳出來的通知】（自動消失，不用按確定）
 # from PyQt6.QtWidgets import QToolTip
 # from PyQt6.QtGui import QCursor
 #
@@ -530,6 +680,8 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #        outer_diameter=None, thickness=None, angle=None, inner_diameter=None,
 #        teeth=None, note="", item_id=None, source=None)                # 一個品項；數字欄沒填給 None
 #                                                                        # source："加工" / "庫存" / None（稅金、運費）
+#                                                                        # 新增頁建 Item 時不給 source，存檔前由
+#                                                                        # ask_sources 視窗填進去（第 14-B 節）
 #   Quote(company_id, order_date, company_name, items=None, order_id=None)
 #                                                                        # 一張單；order_date 是 'YYYY-MM-DD'
 #                                                                        # items 是 Item 的 list；order_id 存檔前是 None
@@ -557,6 +709,9 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #         日期都是 'YYYY-MM-DD' 字串，None = 不限；品名是「包含」比對
 #   常用品名：
 #     db.get_catalog_items()          → ["品名", ...]（給下拉選單用）
+#   加工 / 庫存：
+#     db.get_last_source(品名)        → "加工" / "庫存" / None（同品名最近一次的標記，source_dialog.py 當預設值）
+#     db.SOURCE_PROCESS = "加工"、db.SOURCE_STOCK = "庫存"
 #   請款單待印清單：
 #     db.enqueue_invoice(公司編號, 開始日期, 結束日期)  → "Success" / "AlreadyQueued" / "IntegrityError"
 #     db.get_pending_invoices()       → [(queue_id, company_id, start_date, end_date), ...]
@@ -574,6 +729,13 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #       except ValueError as e:
 #           QMessageBox.warning(self.window, "無法匯出請款單", str(e))
 #           return
+#
+# 【app.ui.source_dialog】  from app.ui.source_dialog import ask_sources, needs_source, source_to_text, ...
+#   ask_sources(parent視窗, [Item])  → True（按了確定，已把每個 item.source 填好）/ False（取消，不改）
+#   needs_source("品名")             → False = 稅金、運費（不用問）
+#   source_to_text(值) / text_to_source("文字")   資料庫值 ↔ 畫面文字（None ↔ "不算"）
+#   SOURCE_TEXTS = ["加工", "庫存", "不算"]；NO_SOURCE_TEXT = "不算"
+#   （細節見第 14-B 節）
 
 
 # =====================================================================================
@@ -636,6 +798,45 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 #   主視窗：  self.A頁 = A頁(self, 完成後通知=self.B頁.refresh)
 #   A頁內：   if self.完成後通知 is not None: self.完成後通知()
 #   先建被通知的 B頁，再建 A頁（A 才拿得到 B 頁的函式）。
+#
+# ---- 食譜 J：存檔前跳出視窗讓使用者確認 / 補資料 ----（add_page.py 的 save_entry + source_dialog.py）
+#   1. 寫一個 QDialog 子類（第 14-B 節），裡面放表格 / 下拉選單 + 確定 / 取消
+#   2. 包成函式  def ask_xxx(parent, items) -> bool：取消回傳 False；確定就把結果「直接寫進 items」再回傳 True
+#   3. 在儲存流程裡，組好物件、寫進資料庫「之前」：
+#          if not ask_xxx(self.window, items):
+#              return                      # 取消 → 什麼都不存，使用者回到原畫面繼續改
+#   4. 稅金、運費這類不用問的，在 ask_xxx 裡先濾掉（needs_source），並固定設成 None
+#
+# ---- 食譜 K：表格每一列最後一欄放下拉選單，並隨其他格的內容啟用 / 停用 ----（search_page.py 的「分類」欄）
+#   建列時：  combo = QComboBox(); combo.setEditable(True); combo.addItems(選項)
+#             combo.setCurrentText(顯示文字); combo.setEnabled(可編輯條件)
+#             table.setCellWidget(row, COL_X, combo)
+#   品名那格被改（itemChanged 的槽函式）：
+#             combo = table.cellWidget(cell.row(), COL_X)
+#             if needs_source(cell.text()): combo.setEnabled(True)
+#             else: combo.setCurrentText("不算"); combo.setEnabled(False)
+#   存檔時讀取：  text = table.cellWidget(row, COL_X).currentText().strip()
+#                 可編輯的下拉可以打任意字，要檢查 text in 選項 list，不是的就加進錯誤清單
+#
+# ---- 食譜 L：欄位太小看不完 → 滑鼠停上去看全文 ----
+#   表格格子：  cell.setToolTip(note_tip(文字))
+#   輸入框：    le.textChanged.connect(lambda text, w=le: w.setToolTip(note_tip(text)))
+#   表格格子被改後更新提示：用 _updating 旗子包住 setToolTip（因為它會觸發 itemChanged，第 4 節）
+#
+# ---- 食譜 M：條件一改就自動重新查詢（不用按「查詢」）----（search_page.py）
+#   _connect_signals 裡，把每個條件元件的「改變訊號」接到同一個查詢函式：
+#       self.startdate_dateedit.dateChanged.connect(self.refresh_query_table)
+#       self.enddate_dateedit.dateChanged.connect(self.refresh_query_table)
+#       self.itemname_combobox.currentTextChanged.connect(self.refresh_query_table)
+#   「查詢」按鈕可以留著，照樣接 refresh_query_table。
+#   打字類的條件（公司編號）每打一個字就會發訊號，打到一半的編號沒有意義，所以要先確認再查：
+#       company = db.get_company(company_id)
+#       if company is not None:            # 確定有這家公司才查
+#           self.refresh_query_table()
+#   注意事項：
+#     - 先 setDate / addItems 設好初始值，再 connect；否則初始化時每設一次值就多查一次。
+#     - 查詢函式要能「重複、頻繁被呼叫」：修改狀態下它一開頭就 return（editing_quote 不是 None），所以不會把改到一半的表格蓋掉。
+#     - 查詢很慢的話，自動查詢會讓畫面卡；目前資料量小沒問題。
 
 
 # =====================================================================================
@@ -654,6 +855,11 @@ note_ui.py —— app/ui/ 底下四個檔案（mainwindow.py、add_page.py、com
 # 迴圈裡 lambda 每個都拿到最後一個值                  lambda 晚綁定                               lambda c=col: ... （第 4 節）
 # 用 clicked 接 lambda c=col，c 變成 False            clicked 多傳了 checked                      lambda checked=False, c=col: ...
 # 表格一改格子就無限遞迴 / 卡住                       itemChanged 裡又改格子                      用 _updating 旗子（第 4 節）
+# 改備註 / setToolTip 之後表格又重算一次或卡住        setToolTip 也會發出 itemChanged               用 _updating 旗子包住 setToolTip（第 4 節）
+# 下拉選單打了不在選項裡的字，存進資料庫被擋           可編輯的 QComboBox 可以打任何字              存檔前檢查 text in 選項 list（食譜 K）
+# 彈出視窗按取消，資料還是被改了                      在 exec() 之前就改了物件                    確定之後才呼叫 apply_choices 寫回
+# 彈出視窗一閃就不見 / 沒有卡住等使用者                忘了呼叫 dialog.exec()（只建立了沒顯示）       用 exec()，並檢查回傳 == QDialog.DialogCode.Accepted
+# 彈出視窗跑到主視窗後面 / 不置中                     建立時沒傳 parent                           super().__init__(parent)，parent 傳主視窗
 # 重新填表格後，合併的格子位置不對                    沒清掉舊的合併                              填之前 table.clearSpans()
 # 日期查詢只查到 2000/1/1                             .ui 預設日期是 2000/1/1                     setDate(QDate.currentDate())
 # ModuleNotFoundError: app                            從 app/ 資料夾裡面執行                      在 main.py 旁邊執行 python main.py
