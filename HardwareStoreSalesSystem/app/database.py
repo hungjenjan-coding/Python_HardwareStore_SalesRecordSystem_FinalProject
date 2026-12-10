@@ -1,9 +1,6 @@
 """
 資料庫層：所有跟 SQLite 講話的函式都在這裡，外面的人只要呼叫函式，不用寫 SQL。
-
-包含 SQLite_1（建表、新增、查詢）和 SQLite_2/d.py（修改、刪除）的函式，
-之後整合進 HardwareStoreSalesSystem/app/database.py 時，只要改最上面兩個 import（見下方說明）。
-函式清單和用法見 SQLite_1/函式簽名.py。
+函式清單和用法見 app/函式簽名.py。
 
 回傳值的約定（全部函式一致）：
     寫入類（新增 / 修改 / 刪除）回傳字串：
@@ -12,23 +9,15 @@
         "NotFound"        要修改 / 刪除的東西不存在
     查詢類：單筆查不到回傳 None，多筆查不到回傳空 list
 
-2026-12 新增（公司結算日期、收款紀錄）：
-    companies 表多一欄 settle_day：每月幾號結算（1~31），0 代表月底。
-        models.py 的 Company 沒有改，查出來的 Company 物件會多一個屬性 company.settle_day
-        （跟 Quote 的 company_name 一樣的做法）；add_company / update_company 也會讀這個屬性。
-        另外有 get_settle_day / set_settle_day 可以單獨查、改。
-    新表 payments：收款紀錄（哪家公司、哪天、收了多少），用來算還欠多少。
-        相關函式見「收款」那一段。
-    舊版建的 shop.db 沒有 settle_day 欄位，要刪掉讓 init_db() 重建。
+幾個特別的欄位：
+    companies.settle_day   每月幾號結算（1~31），0（MONTH_END）代表月底；對應 Company.settle_day
+    order_items.source     這一項是加工還是庫存（SOURCE_PROCESS / SOURCE_STOCK），
+                           稅金、運費存 NULL；對應 Item.source，給之後的數據分析用
+    payments               收款紀錄（哪家公司、哪天、收了多少），用來算還欠多少
 
-單獨測試：在 SQLite_1/ 資料夾執行
-    python database.py                       建表
-    python -m unittest test_database -v      跑測試
+表結構改了（多了欄位）的話，舊的 shop.db 不會自己變，要刪掉讓 init_db() 重建，或手動 ALTER TABLE。
 
-整合進 app/ 時要改的地方（組長在 app/paths.py 寫的規則）：
-    1. 刪掉下面 sys.path.append 那行，改成  from app.models import Company, Item, Quote
-    2. 刪掉自己的 DB_PATH，改成  from app.paths import DB_PATH
-    3. test_database.py 裡的 import 也改成 app.database / app.models
+單獨執行：在 HardwareStoreSalesSystem/ 底下  python -m app.database  → 建表
 """
 
 import sqlite3
@@ -37,6 +26,10 @@ from app.paths import DB_PATH
 
 # 公司的結算日期存 0 代表月底（每個月天數不同，不能直接存 31）
 MONTH_END = 0
+
+# 品項的來源（order_items.source）：加工 / 庫存；稅金、運費這種不算的存 None（NULL）
+SOURCE_PROCESS = "加工"
+SOURCE_STOCK = "庫存"
 
 # 店裡常用的品名（組長整理的清單），第一次建資料庫時先放進下拉選單
 # 「銑」音同「顯」，但店裡都念「洗」
@@ -119,6 +112,8 @@ def _create_tables(conn):
             unit_price     INTEGER NOT NULL,
             amount         INTEGER NOT NULL,
             note           TEXT,
+            -- 加工 / 庫存（給數據分析用）；NULL = 不算（稅金、運費）
+            source         TEXT CHECK (source IN ('加工', '庫存')),
             FOREIGN KEY (order_id) REFERENCES sales_orders(order_id)
         )
     """)
@@ -197,36 +192,26 @@ def _fill_default_catalog(conn):
 # 公司
 # ============================================================
 
-# 查公司時要拿的欄位，順序對應 _build_company
+# 查公司時要拿的欄位，順序跟 Company.__init__ 的參數一樣，查出來的一列可以直接 Company(*row)
 _COMPANY_COLUMNS = "company_id, name, address, zip_code, settle_day"
-
-
-def _build_company(row):
-    """
-    內部用：一列 (company_id, name, address, zip_code, settle_day) → Company 物件。
-    """
-    print('database.py _build_company()')
-    company = Company(*row[:5])
-    return company
 
 
 def add_company(company):
     """
     新增一家公司。
-    輸入: Company 物件；有 company.settle_day 屬性就用它當結算日期，沒有就是月底
+    輸入: Company 物件
     輸出: "Success"；編號已經存在、或編號/名稱是 None、
           或 settle_day 不在 0~31 回傳 "IntegrityError"
           （這幾種都是 IntegrityError 分不出來，UI 送出前最好先檢查）
     """
     print('database.py add_company()')
-    # getattr(物件, 屬性名稱, 預設值)：物件沒有這個屬性就拿預設值，不會報錯
-    settle_day = getattr(company, "settle_day", MONTH_END)
     conn = get_connection()
     try:
         conn.execute(
             "INSERT INTO companies (company_id, name, address, zip_code, settle_day) "
             "VALUES (?, ?, ?, ?, ?)",
-            (company.company_id, company.name, company.address, company.zip_code, settle_day)
+            (company.company_id, company.name, company.address, company.zip_code,
+             company.settle_day)
         )
         conn.commit()
         return "Success"
@@ -251,7 +236,7 @@ def get_company(company_id):
         ).fetchone()
         if row is None:
             return None
-        return _build_company(row)
+        return Company(*row)
     finally:
         conn.close()
 
@@ -268,7 +253,7 @@ def get_all_companies():
         rows = conn.execute(
             "SELECT " + _COMPANY_COLUMNS + " FROM companies ORDER BY company_id"
         ).fetchall()
-        return [_build_company(row) for row in rows]
+        return [Company(*row) for row in rows]
     finally:
         conn.close()
 
@@ -293,32 +278,28 @@ def get_companies_with_quotes(start_date=None, end_date=None):
 
     conn = get_connection()
     try:
-        return [_build_company(row) for row in conn.execute(sql, params).fetchall()]
+        return [Company(*row) for row in conn.execute(sql, params).fetchall()]
     finally:
         conn.close()
 
 
 def update_company(company):
     """
-    修改一家公司的資料（名稱、地址、郵遞區號，有 settle_day 屬性的話連結算日期一起改）。
+    修改一家公司的資料（名稱、地址、郵遞區號、結算日期）。
     編號 company_id 不能改，因為銷貨單都是用它指向公司。
     輸入: Company 物件（company_id 用來找人，其他欄位是新的值）
-          沒有 settle_day 屬性（例如自己 Company(...) 建的）就不動結算日期
     輸出: "Success"；編號不存在回傳 "NotFound"；
           name 是 None、settle_day 不在 0~31 等違反限制回傳 "IntegrityError"
     """
     print('database.py update_company()')
-    sql = "UPDATE companies SET name = ?, address = ?, zip_code = ?"
-    params = [company.name, company.address, company.zip_code]
-    if hasattr(company, "settle_day"):
-        sql += ", settle_day = ?"
-        params.append(company.settle_day)
-    sql += " WHERE company_id = ?"
-    params.append(company.company_id)
-
     conn = get_connection()
     try:
-        cur = conn.execute(sql, params)
+        cur = conn.execute(
+            "UPDATE companies SET name = ?, address = ?, zip_code = ?, settle_day = ? "
+            "WHERE company_id = ?",
+            (company.name, company.address, company.zip_code, company.settle_day,
+             company.company_id)
+        )
         conn.commit()
         # UPDATE 找不到人不會報錯，只會 rowcount = 0，要自己判斷
         if cur.rowcount == 0:
@@ -514,11 +495,11 @@ def _insert_items(conn, order_id, items):
         cur = conn.execute(
             """INSERT INTO order_items
                (order_id, item_name, outer_diameter, thickness, angle,
-                inner_diameter, teeth, quantity, unit_price, amount, note)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                inner_diameter, teeth, quantity, unit_price, amount, note, source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (order_id, item.item_name, item.outer_diameter, item.thickness,
              item.angle, item.inner_diameter, item.teeth, item.quantity,
-             item.unit_price, item.amount, item.note)
+             item.unit_price, item.amount, item.note, item.source)
         )
         item_ids.append(cur.lastrowid)
     return item_ids
@@ -538,7 +519,7 @@ def _get_items(conn, order_id):
     rows = conn.execute(
         """SELECT item_name, quantity, unit_price, amount,
                   outer_diameter, thickness, angle, inner_diameter, teeth,
-                  COALESCE(note, ''), item_id
+                  COALESCE(note, ''), item_id, source
            FROM order_items WHERE order_id = ? ORDER BY item_id""",
         (order_id,)
     ).fetchall()
@@ -634,6 +615,25 @@ def get_quotes_by_item(item_name, start_date=None, end_date=None):
     where = ("order_id IN (SELECT order_id FROM order_items "
              "WHERE item_name LIKE ? ESCAPE '\\')")
     return _fetch_quotes(where, ["%" + escaped + "%"], start_date, end_date)
+
+
+def get_last_source(item_name):
+    """
+    查同一個品名最近一次標記的來源（給「加工 / 庫存」視窗當預設值）。
+    輸入: 品名
+    輸出: "加工" / "庫存"；這個品名從來沒標記過回傳 None
+    """
+    print('database.py get_last_source()')
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT source FROM order_items WHERE item_name = ? AND source IS NOT NULL "
+            "ORDER BY item_id DESC LIMIT 1",
+            (item_name,)
+        ).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
 
 
 # ============================================================
@@ -737,7 +737,7 @@ def get_pending_labels():
                WHERE q.printed_at IS NULL
                ORDER BY q.queue_id"""
         ).fetchall()
-        return [(row[0], _build_company(row[1:])) for row in rows]
+        return [(row[0], Company(*row[1:])) for row in rows]
     finally:
         conn.close()
 

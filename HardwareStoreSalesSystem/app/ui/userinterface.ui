@@ -632,6 +632,11 @@ QHeaderView::section {
           <string>備註</string>
          </property>
         </column>
+        <column>
+         <property name="text">
+          <string>分類</string>
+         </property>
+        </column>
        </widget>
        <widget class="QPushButton" name="trash_pushbutton_2">
         <property name="geometry">

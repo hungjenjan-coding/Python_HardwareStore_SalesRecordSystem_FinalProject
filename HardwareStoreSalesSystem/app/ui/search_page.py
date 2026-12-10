@@ -17,7 +17,8 @@
     日期：結束日期（enddate_dateedit）預設改成今天
           （.ui 裡開始、結束日期都是 2000/1/1，不改的話查詢只會查到 2000/1/1 那天的單）
 
-表格每張單最上面有一條分隔列（單號、日期、公司），下面是 10 欄品項；每格都藏著單號，點哪一列都知道是哪張單。
+表格每張單最上面有一條分隔列（單號、日期、公司），下面是 11 欄品項；每格都藏著單號，點哪一列都知道是哪張單。
+最後一欄「分類」（加工 / 庫存 / 不算）是下拉選單，故意超出表格寬度，要改的時候用橫向捲軸拉過去。
 
 用到的 .ui 元件名稱（如果組員改了 .ui 的名字，只要改 _find_widgets() 那一段）：
     page2title_text         頁面標題（修改中會顯示單號）
@@ -62,26 +63,20 @@
 import html
 from decimal import Decimal, ROUND_CEILING
 import os
-import sys
 
-from PyQt6 import uic
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtGui import QCursor, QIcon
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QDateEdit, QLabel, QLineEdit,
-    QMainWindow, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
-    QToolTip, QWidget,
+    QAbstractItemView, QComboBox, QDateEdit, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QToolTip,
 )
 
-# ---------- 讓 Python 找得到組長整合好的 app/ 資料夾 ----------
-# 這個檔案原本在 PyQt6_2/，app/ 在 HardwareStoreSalesSystem/ 裡面。
-# 把 HardwareStoreSalesSystem/ 加進搜尋清單（sys.path），才能 from app import ...
-_HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.join(_HERE, "..", "HardwareStoreSalesSystem"))
 from app import database as db        # 之後用 db.函式名稱() 呼叫，例如 db.get_quote(1)
 from app.models import Item, Quote
 from app import print as invoice_printer   # print 是內建函式的名字，取別名避免混淆
-from app.paths import asset_path, ui_path   # asset_path("trash.png") → assets/ 裡圖片的完整路徑
+from app.paths import asset_path   # asset_path("trash.png") → assets/ 裡圖片的完整路徑
+from app.ui.source_dialog import (SOURCE_TEXTS, NO_SOURCE_TEXT, needs_source,
+                                  source_to_text, text_to_source)
 
 
 # ============================================================
@@ -107,12 +102,25 @@ def show_cursor_tip(window, text, msec=2500, font_pt=25):
     html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
     QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
-# 表格的 10 欄（查詢狀態、修改狀態都一樣）：
-#     品名 外徑 厚度 角度 內徑 齒數 數量 單價 總額 備註
-# 每欄對應 Item 物件的屬性：(畫面上的標題, Item 的屬性名稱, 要轉成什麼型別)
+
+def note_tip(note, font_pt=25):
+    """
+    備註格的滑鼠提示：顯示完整備註（格子太小看不完的時候用），字體大小跟 show_cursor_tip 一樣。
+    備註是空的就回傳 ""（setToolTip("") = 不顯示提示）
+    """
+    print('search_page.py note_tip()')
+    if not note:
+        return ""
+    return f"<span style='font-size:{font_pt}pt;'>{html.escape(note)}</span>"
+
+# 表格的 11 欄（查詢狀態、修改狀態都一樣）：
+#     品名 外徑 厚度 角度 內徑 齒數 數量 單價 總額 備註 分類
+# 前 10 欄是一般的格子，每欄對應 Item 物件的屬性：(畫面上的標題, Item 的屬性名稱, 要轉成什麼型別)
+# 最後一欄「分類」（加工 / 庫存 / 不算）是下拉選單，對應 item.source，故意放在表格寬度外面，
+# 平常看不到，要改的時候再用下面的橫向捲軸拉過去。
 #
 # 單號、日期、公司是整張單的資料（在 Quote 物件上），不佔欄位，
-# 而是每張單最上面放一條「分隔列」：10 格合併成一格，靠左顯示。
+# 而是每張單最上面放一條「分隔列」：整列合併成一格，靠左顯示。
 ITEM_COLUMNS = [
     ("品名", "item_name", str),
     ("外徑", "outer_diameter", float),
@@ -125,15 +133,15 @@ ITEM_COLUMNS = [
     ("總額", "amount", int),
     ("備註", "note", str),
 ]
-HEADERS = [title for title, _attr, _kind in ITEM_COLUMNS]
-# 【測試】多加一欄看表格超出寬度的效果；只有標題，還沒接任何資料（ITEM_COLUMNS 沒動，所以存檔、讀取都不受影響）
-HEADERS.append("測試欄")
+HEADERS = [title for title, _attr, _kind in ITEM_COLUMNS] + ["分類"]
 
 # 幾個常用到的欄位是第幾欄（從 0 開始數），取名字是為了不要在程式裡寫看不懂的 6、7、8
 COL_NAME = 0     # 品名
 COL_QTY = 6      # 數量
 COL_PRICE = 7    # 單價
 COL_AMOUNT = 8   # 總額
+COL_NOTE = 9     # 備註
+COL_SOURCE = 10  # 分類（加工 / 庫存 / 不算），下拉選單
 
 # 每一格身上都藏著「這列屬於哪張單」的單號（畫面上看不到，程式用 data(ORDER_ID_ROLE) 讀）。
 # UserRole 是 Qt 留給程式自己存東西用的位置，不會顯示出來。
@@ -312,8 +320,7 @@ class SearchPage:
             按「匯出請款單」  → print_invoice
         """
         print('search_page.py SearchPage._connect_signals()')
-        if self.company_lineedit_2 is not None:
-            self.company_lineedit_2.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
+        self.company_lineedit_2.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
         self.search_pushbutton.clicked.connect(self.refresh_query_table)
         self.iteminformation_table_2.itemSelectionChanged.connect(self._on_selection_changed)
         self.iteminformation_table_2.itemChanged.connect(self._on_item_changed)
@@ -422,6 +429,8 @@ class SearchPage:
         在表格最下面加一列品項（Item 物件），每格都藏著單號。
         editable=False：查詢狀態，整列不能改
         editable=True ：修改狀態，總額（自動算）不能改；稅金那列的數量、單價也由程式算
+        最後一欄「分類」是下拉選單：查詢狀態停用（只能看）；修改狀態可以選，也可以直接打字，
+        稅金、運費固定是「不算」。
         """
         print('search_page.py SearchPage._append_item_row()')
         table = self.iteminformation_table_2
@@ -443,7 +452,18 @@ class SearchPage:
             if col in locked:
                 # flags 是這格的「能力清單」，& ~ItemIsEditable 的意思是「拿掉可以編輯這個能力」
                 cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            if col == COL_NOTE:
+                cell.setToolTip(note_tip(item.note))   # 滑鼠停在備註上顯示完整備註
             table.setItem(row, col, cell)
+
+        # 分類：下拉選單放進格子裡（setCellWidget）
+        combo = QComboBox()
+        combo.setEditable(True)   # 可以選，也可以直接打字；存檔時會檢查只能是 加工 / 庫存 / 不算
+        combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)   # 打的字不要加進選單
+        combo.addItems(SOURCE_TEXTS)
+        combo.setCurrentText(source_to_text(item.source))
+        combo.setEnabled(editable and needs_source(item.item_name))
+        table.setCellWidget(row, COL_SOURCE, combo)
 
     def _is_header_row(self, row):
         """這一列是不是分隔列（第 0 欄往右合併了好幾欄的就是）"""
@@ -583,12 +603,25 @@ class SearchPage:
 
     def _on_item_changed(self, cell):
         """
-        表格任何一格被改都會呼叫這裡（itemChanged 訊號）。
-        只有在修改狀態、而且改的是「數量」或「單價」時，才需要重算那列的總額。
+        表格任何一格被改都會呼叫這裡（itemChanged 訊號）。只有修改狀態才要處理：
+            改「數量」或「單價」→ 重算那列的總額
+            改「品名」→ 改成稅金、運費的話，分類固定成「不算」並停用；改回一般品項就可以選
+            改「備註」→ 滑鼠提示換成新的備註
         """
         print('search_page.py SearchPage._on_item_changed()')
         if self._updating or self.editing_quote is None:
             return
+        if cell.column() == COL_NAME:
+            combo = self.iteminformation_table_2.cellWidget(cell.row(), COL_SOURCE)
+            if needs_source(cell.text()):
+                combo.setEnabled(True)
+            else:
+                combo.setCurrentText(NO_SOURCE_TEXT)
+                combo.setEnabled(False)
+        if cell.column() == COL_NOTE:
+            self._updating = True   # setToolTip 也會發出 itemChanged，先擋住
+            cell.setToolTip(note_tip(cell.text()))
+            self._updating = False
         if cell.column() in (COL_QTY, COL_PRICE):
             row = cell.row()
             qty = to_number(self._text(row, COL_QTY), int)
@@ -764,6 +797,12 @@ class SearchPage:
             for attr, title in (("item_name", "品名"), ("quantity", "數量"), ("unit_price", "單價")):
                 if attr not in bad and values[attr] in (None, ""):
                     errors.append(f"第 {n} 列沒有填{title}")
+
+            # 分類：下拉選單可以打字，所以要檢查是不是三個選項之一
+            source_text = self.iteminformation_table_2.cellWidget(row, COL_SOURCE).currentText().strip()
+            if source_text not in SOURCE_TEXTS:
+                errors.append(f"第 {n} 列「分類」只能是 {' / '.join(SOURCE_TEXTS)}：{source_text}")
+            values["source"] = text_to_source(source_text) if needs_source(values["item_name"]) else None
             # Item(**values)：把 dict 拆開當參數傳，等於 Item(item_name="立銑刀", quantity=2, ..., note="急件")
             items.append(Item(**values))
         return items, errors

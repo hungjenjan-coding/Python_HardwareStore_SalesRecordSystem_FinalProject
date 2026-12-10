@@ -12,7 +12,7 @@ class Company:
 class Item:
     def __init__(self, item_name, quantity, unit_price, amount,
                  outer_diameter=None, thickness=None, angle=None,
-                 inner_diameter=None, teeth=None, note="", item_id=None):
+                 inner_diameter=None, teeth=None, note="", item_id=None, source=None):
         print('models.py Item.__init__()')
         self.item_name = item_name     # 若為 '稅'，判斷為這張單的稅額那一列
         self.quantity = quantity
@@ -25,6 +25,8 @@ class Item:
         self.teeth = teeth                     # 齒數
         self.note = note
         self.item_id = item_id          # 存進DB前是None，存完DB會補上真正的id
+        # 這一項是加工還是庫存（給之後的數據分析用）："加工" / "庫存" / None（不算，例如稅金、運費）
+        self.source = source
 
 
 class Quote:

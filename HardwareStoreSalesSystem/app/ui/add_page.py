@@ -19,7 +19,6 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDateEdit,
     QLineEdit,
-    QMainWindow,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -31,6 +30,7 @@ from PyQt6.QtWidgets import (
 from app import database as db
 from app.models import Item, Quote
 from app.paths import asset_path
+from app.ui.source_dialog import ask_sources
 
 TAX_RATE = 0.05  # 稅率（5%）：稅金 = 其他品項金額加總 × TAX_RATE，無條件進位成整數
 TAX_NAME = "稅金"  # 稅金顯示名稱
@@ -57,6 +57,17 @@ def show_cursor_tip(window, text, msec=2500, font_pt=25):
     print('add_page.py show_cursor_tip()')
     html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
     QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
+
+
+def note_tip(note, font_pt=25):
+    """
+    備註格的滑鼠提示：顯示完整備註（格子太小看不完的時候用），字體大小跟 show_cursor_tip 一樣。
+    備註是空的就回傳 ""（setToolTip("") = 不顯示提示）
+    """
+    print('add_page.py note_tip()')
+    if not note:
+        return ""
+    return f"<span style='font-size:{font_pt}pt;'>{html.escape(note)}</span>"
 
 # 品項欄位：(標題, Item 的屬性名稱, 型別)
 ITEM_COLUMNS = [
@@ -104,10 +115,19 @@ class AddPage:
         """
         window：載入 .ui 的主視窗，找元件、跳訊息框都要用
         on_quote_saved：存好一張單之後要呼叫的函式（可以不給），由主視窗決定要通知誰
+
+        on_quote_saved 的運作方式（回呼函式 callback）：
+          1. 主視窗建立本頁時把「函式本身」傳進來（後面沒有括號，不是執行結果）：
+               AddPage(self, on_quote_saved=self.searchpage.refresh_query_table)
+          2. 本頁先把它存在 self.on_quote_saved，這時還不會執行
+          3. 存檔成功後（save 流程裡）才呼叫 self.on_quote_saved()，
+             實際跑的就是 searchpage.refresh_query_table()，查詢頁表格就會更新
+          好處：本頁不用 import 也不用認識查詢頁，要通知誰由主視窗決定；
+                不給（None）也能單獨使用，所以呼叫前要先檢查 is not None
         """
         print('add_page.py AddPage.__init__()')
         self.window = window
-        self.on_quote_saved = on_quote_saved
+        self.on_quote_saved = on_quote_saved  # 先存起來，存檔成功時才呼叫（見 __init__ 說明）
 
         self._bind_widgets()  # 動作 1：從視窗中依 objectName 抓取需要的 UI 元件
         self._init_tables()  # 動作 2：設定品項表的欄位與預設空白列
@@ -156,8 +176,7 @@ class AddPage:
     def _connect_signals(self):
         """連接各元件的訊號（事件）到對應的處理函式"""
         print('add_page.py AddPage._connect_signals()')
-        if self.company_lineedit is not None:
-            self.company_lineedit.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
+        self.company_lineedit.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
         self.add_pushbutton.clicked.connect(self.add_item_row)  # 按「新增」：輸入表那列 → 加到顯示表
         self.trash_pushbutton.clicked.connect(self.remove_item_row)  # 按 🗑️：刪掉顯示表選到的那列
         self.save_pushbutton.clicked.connect(self.save_entry)  # 按「儲存」時建立 Quote 並存檔
@@ -194,6 +213,8 @@ class AddPage:
                 le.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if col in [COL_QTY, COL_PRICE]:  # 數量或單價變動時重算金額
                 le.textChanged.connect(self.recalculate_input_amount)
+            if col == COL_NOTE:  # 備註打的字跟著更新滑鼠提示，太長看不完時滑鼠停上去看全文
+                le.textChanged.connect(lambda text, w=le: w.setToolTip(note_tip(text)))
             # lambda 裡的 c=col 是先記住這一輪的欄位，不然每一格都會拿到最後一個 col
             le.returnPressed.connect(lambda c=col: self.on_input_enter(c))  # 按 Enter 跳下一格
             self.iteminformationinput_table.setCellWidget(0, col, le)  # 放入對應欄位
@@ -330,6 +351,8 @@ class AddPage:
             cell = QTableWidgetItem(text)
             if col != COL_NAME and col != COL_NOTE:  # 數值欄位靠右對齊
                 cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if col == COL_NOTE:
+                cell.setToolTip(note_tip(text))   # 滑鼠停在備註上顯示完整備註
             table.setItem(row, col, cell)
 
     # ---------- 新增 / 刪除品項 ----------
@@ -445,12 +468,16 @@ class AddPage:
                       for col, (_title, attr, kind) in enumerate(ITEM_COLUMNS)}
             items.append(Item(**values))  # Item(item_name="鋸片", quantity=2, ...)
 
+        # 跳出視窗讓使用者標記每一項是加工還是庫存（結果寫進 item.source）；按取消就不存，回來繼續改
+        if not ask_sources(self.window, items):
+            return
+
         quote = Quote(company_id, order_date, company.name, items)  # 建立銷貨單物件
         status = db.add_quote(quote)  # 呼叫 db.add_quote 存入資料庫
 
         if status == "Success":  # 存檔成功
-            if self.on_quote_saved is not None:
-                self.on_quote_saved()  # 通知主視窗：有新的單（由主視窗決定要更新哪一頁）
+            if self.on_quote_saved is not None:  # 主視窗沒傳函式進來就不通知，避免呼叫 None 出錯
+                self.on_quote_saved()  # 通知主視窗：有新的單（目前主視窗傳的是 searchpage.refresh_query_table → 查詢頁表格更新）
             show_cursor_tip(self.window, f"估價單（單號：{quote.order_id}）已儲存")
             self.clear_entry_form()  # 清空輸入表單
         elif status == "IntegrityError":  # 違反外鍵或必填限制

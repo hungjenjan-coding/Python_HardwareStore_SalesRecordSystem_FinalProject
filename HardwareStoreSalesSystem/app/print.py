@@ -132,7 +132,7 @@ def invoice_data(company_id, start_date, end_date):
     """
     算出一張請款單要填的資料。
     輸入: company_id = 公司編號，如 "2-3"
-          start_date / end_date = 'YYYY-MM-DD' 或 date，含頭尾
+          start_date / end_date = 'YYYY-MM-DD'，含頭尾
     輸出: 給模板的 dict（見 build_data）
     錯誤: 查不到公司、開始日晚於結束日、範圍內沒有單 → ValueError（訊息可以直接顯示給使用者）
     """
@@ -141,10 +141,8 @@ def invoice_data(company_id, start_date, end_date):
     if company is None:
         raise ValueError(f"查不到公司編號 {company_id}")
 
-    if isinstance(start_date, str):
-        start_date = _to_date(start_date)
-    if isinstance(end_date, str):
-        end_date = _to_date(end_date)
+    start_date = _to_date(start_date)
+    end_date = _to_date(end_date)
     if start_date > end_date:
         raise ValueError("開始日期不能晚於結束日期")
 

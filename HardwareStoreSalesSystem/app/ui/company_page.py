@@ -1,5 +1,5 @@
 """
-PyQt6_2：第 3 頁「新增/修改/刪除公司資料」的程式
+第 3 頁「新增/修改/刪除公司資料」的程式
 
 畫面是組員用 Qt Designer 畫好的 HardwareStoreSalesSystem/app/ui/userinterface.ui，
 這個檔案不畫畫面，只負責「按了會做什麼」：用元件的名字找到元件，再把按鈕接到函式。
@@ -28,15 +28,9 @@ PyQt6_2：第 3 頁「新增/修改/刪除公司資料」的程式
     畫面上：數字框填 1~31，或勾「月底」。勾了月底，數字框就不能填（變灰色）。
     數字框空白、也沒勾月底 → 當作月底（跟資料庫的預設值一樣）。
 
-整合進主視窗時：
-    在 MyApp.__init__ 的最後加
-        self.company_page = CompanyPage(self, on_companies_changed=self.transaction_page.reload_companies)
-    on_companies_changed 是「公司資料變了之後要呼叫的函式」，
-    用來讓第 2 頁的公司下拉選單也更新；不需要的話可以不給。
+整合進主視窗（mainwindow.py）：
+    self.companypage = CompanyPage(self)
     一定要存成 self.xxx，不然函式結束後物件會被 Python 回收，按鈕就沒反應了。
-
-單獨執行（在專案根目錄）：
-    python PyQt6_2/company_page.py
 
 ------------------------------------------------------------
 PyQt 基本觀念（詳細說明見 b.py 最上面）
@@ -46,27 +40,12 @@ PyQt 基本觀念（詳細說明見 b.py 最上面）
 """
 
 import html
-import os
-import sys
 
-from PyQt6 import uic
 from PyQt6.QtGui import QCursor
-from PyQt6.QtWidgets import (
-    QApplication, QLineEdit, QMainWindow, QMessageBox, QPushButton, QRadioButton, QTabWidget,
-    QToolTip, QWidget,
-)
+from PyQt6.QtWidgets import QLineEdit, QMessageBox, QPushButton, QRadioButton, QToolTip
 
-# ---------- 讓 Python 找得到組長整合好的 app/ 資料夾 ----------
-# 這個檔案在 PyQt6_2/，app/ 在 HardwareStoreSalesSystem/ 裡面。
-# 把 HardwareStoreSalesSystem/ 加進搜尋清單（sys.path），才能 from app import ...
-_HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.join(_HERE, "..", "HardwareStoreSalesSystem"))
 from app import database as db        # 之後用 db.函式名稱() 呼叫，例如 db.get_company("2-3")
 from app.models import Company
-from app.paths import ui_path         # ui_path("userinterface.ui") → .ui 檔的完整路徑
-
-# 資料庫裡「月底」存成 0（組員在 database.py 定義的 MONTH_END）
-MONTH_END = db.MONTH_END
 
 
 def show_cursor_tip(window, text, msec=2500, font_pt=25):
@@ -90,16 +69,16 @@ def read_settle_day(lineedit, radiobutton):
     """
     讀結算日期的數字框和「月底」按鈕，換成資料庫要的數字。
     回傳：
-        0（MONTH_END）  勾了月底，或數字框空白
-        1~31            數字框填的日期
-        None            填錯了（不是數字、或不在 1~31），呼叫的人要跳警告
+        0（db.MONTH_END） 勾了月底，或數字框空白
+        1~31              數字框填的日期
+        None              填錯了（不是數字、或不在 1~31），呼叫的人要跳警告
     """
     print('company_page.py read_settle_day()')
     if radiobutton.isChecked():
-        return MONTH_END
+        return db.MONTH_END
     text = lineedit.text().strip()
     if text == "":
-        return MONTH_END
+        return db.MONTH_END
     # isdigit()：字串全部都是數字才是 True，例如 "15" 是、"15號"、"-1" 不是
     if not text.isdigit() or not 1 <= int(text) <= 31:
         return None
@@ -109,7 +88,7 @@ def read_settle_day(lineedit, radiobutton):
 def show_settle_day(lineedit, radiobutton, settle_day):
     """把資料庫的結算日期顯示到畫面上：0 → 勾月底；1~31 → 填進數字框"""
     print('company_page.py show_settle_day()')
-    if settle_day == MONTH_END:
+    if settle_day == db.MONTH_END:
         radiobutton.setChecked(True)
         lineedit.clear()
     else:
@@ -123,15 +102,10 @@ class CompanyPage:
     這個 class 不是畫面，畫面是 .ui；它只是「拿著畫面上的元件，決定按了要做什麼」。
     """
 
-    def __init__(self, window, on_companies_changed=None):
-        """
-        window：載入 .ui 的主視窗，找元件、跳訊息框都要用
-        on_companies_changed：公司新增 / 修改 / 刪除之後要呼叫的函式（可以不給）
-            例如第 2 頁的 reload_companies，讓那頁的公司下拉選單也更新
-        """
+    def __init__(self, window):
+        """window：載入 .ui 的主視窗，找元件、跳訊息框都要用"""
         print('company_page.py CompanyPage.__init__()')
         self.window = window
-        self.on_companies_changed = on_companies_changed
 
         # 更改用
         self.current_company_id = None
@@ -251,7 +225,6 @@ class CompanyPage:
         self.settle_lineedit.clear()
         self.settle_radiobutton.setChecked(False)
         self.addcompanyID_lineedit.setFocus()   # 游標回到公司編號，可以接著打下一家
-        self._notify_changed()
 
     # ---------- 右邊：查詢 / 修改 / 刪除 ----------
 
@@ -305,7 +278,6 @@ class CompanyPage:
             return
 
         show_cursor_tip(self.window, f"已更新公司：{self.current_company_id} {name}")
-        self._notify_changed()
 
     def delete_company(self):
         """按「清除客戶資料」時呼叫：先問使用者確定嗎，按「是」才刪"""
@@ -334,7 +306,6 @@ class CompanyPage:
             show_cursor_tip(self.window, f"公司「{company_id}」已刪除")
         self.searchcompanyID_lineedit.clear()   # 編號框一清空，_on_search_id_changed 會清掉右邊三格
         self._clear_edit_fields()
-        self._notify_changed()
 
     # ---------- 小工具 ----------
 
@@ -347,11 +318,5 @@ class CompanyPage:
             lineedit.clear()
         self.settle_lineedit_2.clear()
         self.settle_radiobutton_2.setChecked(False)
-
-    def _notify_changed(self):
-        """公司資料變了：如果有給 on_companies_changed，就呼叫它（讓別頁的公司選單更新）"""
-        print('company_page.py CompanyPage._notify_changed()')
-        if self.on_companies_changed is not None:
-            self.on_companies_changed()
 
 
