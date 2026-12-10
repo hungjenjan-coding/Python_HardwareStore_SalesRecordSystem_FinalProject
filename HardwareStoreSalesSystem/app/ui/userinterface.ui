@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1400</width>
-    <height>800</height>
+    <width>1392</width>
+    <height>771</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -1557,8 +1557,8 @@ font-weight: bold;</string>
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>1400</width>
-     <height>21</height>
+     <width>1392</width>
+     <height>22</height>
     </rect>
    </property>
   </widget>
