@@ -42,16 +42,19 @@ def calc_tax(amount: int) -> int:
     用 Decimal 算：0.05 存成小數本來就不精確，直接乘可能變成 10.000000000000002，
     無條件進位會多算 1 元
     """
+    print('add_page.py calc_tax()')
     return int((Decimal(amount) * Decimal(str(TAX_RATE))).to_integral_value(rounding=ROUND_CEILING))
 
 
 def is_tax(item_name: str) -> bool:
     """品名裡有「稅」這個字，就當作是稅金那一列（跟 search_page.py、models.py 的判斷一樣）"""
+    print('add_page.py is_tax()')
     return "稅" in item_name
 
 
 def show_cursor_tip(window, text, msec=2500, font_pt=25):
     """在滑鼠旁邊跳出小提示（類似 tooltip），時間到自動消失，不用按確定。font_pt 是字體大小"""
+    print('add_page.py show_cursor_tip()')
     html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
     QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
@@ -89,6 +92,7 @@ def parse_number(text: str, kind: type):
     空白 → None（沒填）；轉不了（如 "abc"）→ 丟出 ValueError，讓呼叫的人跳警告
     例: parse_number("1,200", int) → 1200（逗號會先拿掉）
     """
+    print('add_page.py parse_number()')
     text = text.strip().replace(",", "")
     if text == "":
         return None
@@ -101,6 +105,7 @@ class AddPage:
         window：載入 .ui 的主視窗，找元件、跳訊息框都要用
         on_quote_saved：存好一張單之後要呼叫的函式（可以不給），由主視窗決定要通知誰
         """
+        print('add_page.py AddPage.__init__()')
         self.window = window
         self.on_quote_saved = on_quote_saved
 
@@ -110,6 +115,7 @@ class AddPage:
 
     def _bind_widgets(self):
         """從載入的視窗中，依 .ui 的 objectName 取得第 1 頁的 UI 元件"""
+        print('add_page.py AddPage._bind_widgets()')
         self.company_lineedit = self.window.findChild(QLineEdit, "company_lineedit")  # 公司編號輸入框
         self.company_label = self.window.findChild(QLabel, "company_label")  # 公司選單 / 顯示區
         self.dateEdit = self.window.findChild(QDateEdit, "dateEdit")  # 估價單日期元件
@@ -126,6 +132,7 @@ class AddPage:
 
     def _init_tables(self):
         """初始化兩個表格：上面輸入表（固定 1 列）、下面顯示表（按「新增」後一列一列加上去）"""
+        print('add_page.py AddPage._init_tables()')
         self.iteminformationinput_table.setColumnCount(len(ITEM_COLUMNS))  # 設定輸入表共 10 欄
         self.iteminformationinput_table.setHorizontalHeaderLabels(ITEM_HEADERS)  # 設定輸入表標題
         self.iteminformationinput_table.setRowCount(0)  # 先清空列數
@@ -148,6 +155,7 @@ class AddPage:
 
     def _connect_signals(self):
         """連接各元件的訊號（事件）到對應的處理函式"""
+        print('add_page.py AddPage._connect_signals()')
         if self.company_lineedit is not None:
             self.company_lineedit.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
         self.add_pushbutton.clicked.connect(self.add_item_row)  # 按「新增」：輸入表那列 → 加到顯示表
@@ -156,6 +164,7 @@ class AddPage:
 
     def on_company_id_changed(self):
         """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
+        print('add_page.py AddPage.on_company_id_changed()')
         company_id = self.company_lineedit.text().strip()  # 去除前後空白
         display_text = ""  # 預設顯示文字
         print(company_id)
@@ -166,6 +175,7 @@ class AddPage:
 
     def set_input_row(self):
         """在 iteminformationinput_table 建立唯一一列輸入元件，並自動計算數量 × 單價"""
+        print('add_page.py AddPage.set_input_row()')
         self.iteminformationinput_table.insertRow(0)  # 初始化一列
 
         combo = QComboBox()  # 欄 0：品名下拉選單
@@ -199,6 +209,7 @@ class AddPage:
             跳到下一個可以填的格子（稅金模式下其他格都鎖住，會直接跳到最後）；
             後面沒有可以填的格子了（最後一格備註，或稅金的品名）→ 等於按「新增」
         """
+        print('add_page.py AddPage.on_input_enter()')
         table = self.iteminformationinput_table
         for next_col in INPUT_ORDER[INPUT_ORDER.index(col) + 1:]:
             widget = table.cellWidget(0, next_col)
@@ -211,10 +222,12 @@ class AddPage:
 
     def _focus_first_input(self):
         """游標回到品名，準備打下一個品項"""
+        print('add_page.py AddPage._focus_first_input()')
         self.iteminformationinput_table.cellWidget(0, 0).setFocus()
 
     def _input_text(self, col: int) -> str:
         """取得輸入表第 col 欄的文字：品名是下拉選單、金額是一般儲存格、其他是輸入框"""
+        print('add_page.py AddPage._input_text()')
         if col == COL_AMOUNT:
             return self.iteminformationinput_table.item(0, col).text().strip()
         widget = self.iteminformationinput_table.cellWidget(0, col)
@@ -224,6 +237,7 @@ class AddPage:
 
     def recalculate_input_amount(self):
         """輸入表的數量或單價改了：重算金額；有一個沒填或不是數字，金額就留空白"""
+        print('add_page.py AddPage.recalculate_input_amount()')
         try:
             quantity = parse_number(self._input_text(COL_QTY), int)
             unit_price = parse_number(self._input_text(COL_PRICE), int)
@@ -236,10 +250,12 @@ class AddPage:
 
     def _input_is_tax(self) -> bool:
         """輸入表現在選的品名是不是稅金"""
+        print('add_page.py AddPage._input_is_tax()')
         return is_tax(self._input_text(COL_NAME))
 
     def _tax_row(self):
         """顯示表裡稅金那一列是第幾列；沒有回傳 None"""
+        print('add_page.py AddPage._tax_row()')
         table = self.iteminformationshow_table
         for r in range(table.rowCount()):
             if is_tax(table.item(r, COL_NAME).text()):
@@ -248,6 +264,7 @@ class AddPage:
 
     def _calc_tax(self) -> int:
         """顯示表裡「稅金以外」所有品項的金額加總 × TAX_RATE，無條件進位成整數"""
+        print('add_page.py AddPage._calc_tax()')
         table = self.iteminformationshow_table
         subtotal = sum(int(table.item(r, COL_AMOUNT).text()) for r in range(table.rowCount())
                        if not is_tax(table.item(r, COL_NAME).text()))
@@ -259,6 +276,7 @@ class AddPage:
             選到稅金 → 其他格全部清空、鎖住（不能填），數量 1、單價和金額填自動算好的稅
             從稅金換回一般品項 → 解鎖、清空，讓使用者自己填
         """
+        print('add_page.py AddPage.on_item_name_changed()')
         tax_mode = is_tax(text)
         table = self.iteminformationinput_table
         for col in range(1, len(ITEM_COLUMNS)):
@@ -277,6 +295,7 @@ class AddPage:
 
     def _fill_input_tax(self):
         """輸入表是稅金時，把自動算好的稅填進數量（1）、單價、金額"""
+        print('add_page.py AddPage._fill_input_tax()')
         tax = self._calc_tax()
         table = self.iteminformationinput_table
         table.cellWidget(0, COL_QTY).setText("1")
@@ -289,6 +308,7 @@ class AddPage:
             有稅金那一列 → 重算，並移到最下面（新加的品項不會跑到稅金下面）
             輸入表正選著稅金 → 預覽的稅也跟著更新
         """
+        print('add_page.py AddPage.update_tax_row()')
         r = self._tax_row()
         if r is not None:
             table = self.iteminformationshow_table
@@ -302,6 +322,7 @@ class AddPage:
 
     def _append_show_row(self, texts):
         """在顯示表最下面加一列"""
+        print('add_page.py AddPage._append_show_row()')
         table = self.iteminformationshow_table
         row = table.rowCount()
         table.insertRow(row)
@@ -321,6 +342,7 @@ class AddPage:
             3. 清空輸入表，重算稅金（如果有），更新總金額
         稅金：不用檢查（都是自動算的），但一張單只能有一列，而且要先有其他品項
         """
+        print('add_page.py AddPage.add_item_row()')
         if self._input_is_tax():
             if self._tax_row() is not None:
                 QMessageBox.information(self.window, "已經有稅金",
@@ -361,6 +383,7 @@ class AddPage:
 
     def remove_item_row(self):
         """按 🗑️ 時呼叫：刪掉顯示表選到的那一列"""
+        print('add_page.py AddPage.remove_item_row()')
         rows = self.iteminformationshow_table.selectionModel().selectedRows()
         if not rows:
             QMessageBox.information(self.window, "沒有選擇", "請先在下面的表格點選要刪除的那一列。")
@@ -371,6 +394,7 @@ class AddPage:
 
     def clear_input_row(self):
         """清空輸入表那一列"""
+        print('add_page.py AddPage.clear_input_row()')
         for col in range(len(ITEM_COLUMNS)):
             widget = self.iteminformationinput_table.cellWidget(0, col)
             if isinstance(widget, QComboBox):
@@ -382,16 +406,19 @@ class AddPage:
 
     def update_total(self):
         """加總顯示表每一列的金額，顯示在 sum_label"""
+        print('add_page.py AddPage.update_total()')
         table = self.iteminformationshow_table
         total = sum(int(table.item(r, COL_AMOUNT).text()) for r in range(table.rowCount()))
         self.sum_label.setText(f"{total:,}")  # {:,} 加千分位逗號，例如 12345 → 12,345
 
     def _get_order_date_str(self) -> str:
         """從 dateEdit 取得 'YYYY-MM-DD' 日期字串"""
+        print('add_page.py AddPage._get_order_date_str()')
         return self.dateEdit.date().toString("yyyy-MM-dd")  # 轉換為資料庫日期格式
 
     def save_entry(self):
         """按下儲存：把顯示表的每一列組成 Item，加上公司、日期組成 Quote，呼叫 db.add_quote，成功後通知主視窗"""
+        print('add_page.py AddPage.save_entry()')
         company_id = self.company_lineedit.text().strip()  # 取得公司編號
         order_date = self._get_order_date_str()  # 取得單據日期
 
@@ -433,6 +460,7 @@ class AddPage:
 
     def clear_entry_form(self):
         """儲存成功後，清空公司編號、公司名稱、兩個表格與總金額"""
+        print('add_page.py AddPage.clear_entry_form()')
         self.company_lineedit.clear()  # 清空公司編號輸入框
         self.company_label.clear()  # 清空公司名稱顯示
         self.clear_input_row()

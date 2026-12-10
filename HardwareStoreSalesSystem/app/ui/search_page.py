@@ -97,11 +97,13 @@ def calc_tax(amount: int) -> int:
     用 Decimal 算：0.05 存成小數本來就不精確，直接乘可能變成 10.000000000000002，
     無條件進位會多算 1 元
     """
+    print('search_page.py calc_tax()')
     return int((Decimal(amount) * Decimal(str(TAX_RATE))).to_integral_value(rounding=ROUND_CEILING))
 
 
 def show_cursor_tip(window, text, msec=2500, font_pt=25):
     """在滑鼠旁邊跳出小提示（類似 tooltip），時間到自動消失，不用按確定。font_pt 是字體大小"""
+    print('search_page.py show_cursor_tip()')
     html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
     QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
@@ -124,6 +126,8 @@ ITEM_COLUMNS = [
     ("備註", "note", str),
 ]
 HEADERS = [title for title, _attr, _kind in ITEM_COLUMNS]
+# 【測試】多加一欄看表格超出寬度的效果；只有標題，還沒接任何資料（ITEM_COLUMNS 沒動，所以存檔、讀取都不受影響）
+HEADERS.append("測試欄")
 
 # 幾個常用到的欄位是第幾欄（從 0 開始數），取名字是為了不要在程式裡寫看不懂的 6、7、8
 COL_NAME = 0     # 品名
@@ -142,6 +146,7 @@ ORDER_ID_ROLE = Qt.ItemDataRole.UserRole
 
 def is_tax(item_name):
     """品名裡有「稅」這個字，就當作是稅金那一列（例如「稅金」、「營業稅」）"""
+    print('search_page.py is_tax()')
     return "稅" in item_name
 
 
@@ -155,6 +160,7 @@ def to_number(text, kind):
         轉得了            → 數字
     例: to_number("1,200", int) → 1200（逗號會先拿掉）
     """
+    print('search_page.py to_number()')
     if text == "":
         return None
     try:
@@ -169,6 +175,7 @@ def show_number(value):
     None  → ""（空白）
     150.0 → "150"（小數點後是 0 就不顯示，比較好看）
     """
+    print('search_page.py show_number()')
     if value is None:
         return ""
     if isinstance(value, float) and value.is_integer():
@@ -182,6 +189,7 @@ def split_tax(items):
     輸入: Item 物件的 list
     輸出: (金額, 稅) 兩個整數
     """
+    print('search_page.py split_tax()')
     amount = sum(i.amount for i in items if not is_tax(i.item_name))
     tax = sum(i.amount for i in items if is_tax(i.item_name))
     return amount, tax
@@ -203,6 +211,7 @@ class SearchPage:
     """
 
     def __init__(self, window):
+        print('search_page.py SearchPage.__init__()')
         self.window = window         # 載入 .ui 的主視窗，找元件、跳訊息框都要用
 
         # 修改狀態下正在改的那張單（Quote 物件）；None 代表不是修改狀態
@@ -231,6 +240,7 @@ class SearchPage:
         例如 self.search_pushbutton 就是 .ui 裡叫 search_pushbutton 的那個按鈕，
         看程式的人不用對照表，直接就知道是畫面上的哪個元件。
         """
+        print('search_page.py SearchPage._find_widgets()')
         w = self.window
 
         # 狀態列
@@ -260,6 +270,7 @@ class SearchPage:
 
     def _setup_widgets(self):
         """設定元件的初始狀態"""
+        print('search_page.py SearchPage._setup_widgets()')
         # .ui 的結束日期是 2000/1/1，改成今天，查詢才會查到 2000/1/1 ～ 今天的單
         self.enddate_dateedit.setDate(QDate.currentDate())
 
@@ -300,6 +311,7 @@ class SearchPage:
             按「更新交易紀錄」→ save_edit
             按「匯出請款單」  → print_invoice
         """
+        print('search_page.py SearchPage._connect_signals()')
         if self.company_lineedit_2 is not None:
             self.company_lineedit_2.textChanged.connect(self.on_company_id_changed)  # 公司編號變動時查公司名稱
         self.search_pushbutton.clicked.connect(self.refresh_query_table)
@@ -314,6 +326,7 @@ class SearchPage:
 
     def on_company_id_changed(self):
         """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
+        print('search_page.py SearchPage.on_company_id_changed()')
         company_id = self.company_lineedit_2.text().strip()  # 去除前後空白
         display_text = ""  # 預設顯示文字
         print(company_id)
@@ -330,6 +343,7 @@ class SearchPage:
         日期：開始 > 結束時當作沒有限定日期。
         同時填了公司和品名時，取兩邊都有的單（用單號取交集）。
         """
+        print('search_page.py SearchPage._collect_filtered_quotes()')
         company_id = self.company_lineedit_2.text().strip()
         item_name = self.itemname_combobox.currentText().strip()
         start_date = self.startdate_dateedit.date().toString("yyyy-MM-dd")
@@ -360,6 +374,7 @@ class SearchPage:
         有填品名的話，只顯示品名符合的那幾列（同一張單其他品項不顯示）。
         修改狀態下不查，避免把改到一半的表格蓋掉。
         """
+        print('search_page.py SearchPage.refresh_query_table()')
         if self.editing_quote is not None:
             return
         keyword = self.itemname_combobox.currentText().strip().lower()
@@ -384,6 +399,7 @@ class SearchPage:
         在表格最下面加一條分隔列：10 格合併成一格，靠左顯示這張單的單號、日期、公司。
         分隔列不能改；格子上藏著單號，點分隔列也知道是哪張單。
         """
+        print('search_page.py SearchPage._append_header_row()')
         table = self.iteminformation_table_2
         row = table.rowCount()
         table.insertRow(row)
@@ -407,6 +423,7 @@ class SearchPage:
         editable=False：查詢狀態，整列不能改
         editable=True ：修改狀態，總額（自動算）不能改；稅金那列的數量、單價也由程式算
         """
+        print('search_page.py SearchPage._append_item_row()')
         table = self.iteminformation_table_2
         row = table.rowCount()
         table.insertRow(row)
@@ -430,10 +447,12 @@ class SearchPage:
 
     def _is_header_row(self, row):
         """這一列是不是分隔列（第 0 欄往右合併了好幾欄的就是）"""
+        print('search_page.py SearchPage._is_header_row()')
         return self.iteminformation_table_2.columnSpan(row, 0) > 1
 
     def _item_rows(self):
         """表格裡所有品項列的列號（跳過分隔列）"""
+        print('search_page.py SearchPage._item_rows()')
         return [r for r in range(self.iteminformation_table_2.rowCount()) if not self._is_header_row(r)]
 
     # ---------- 讀查詢結果 ----------
@@ -443,6 +462,7 @@ class SearchPage:
         查詢狀態下，找出選到的那一列是哪一張單（單號）。點品項列、分隔列都可以。
         沒選時回傳 None；warn=True 時順便跳提示。
         """
+        print('search_page.py SearchPage._selected_order_id()')
         rows = self.iteminformation_table_2.selectionModel().selectedRows()
         if not rows:
             if warn:
@@ -453,6 +473,7 @@ class SearchPage:
 
     def _on_selection_changed(self):
         """查詢狀態下點選某一列：下方顯示那一列所屬那張單的 金額 / 稅 / 總計"""
+        print('search_page.py SearchPage._on_selection_changed()')
         if self.editing_quote is not None or self._updating:
             return      # 修改狀態下由 _update_edit_totals 負責
         order_id = self._selected_order_id(warn=False)
@@ -464,11 +485,13 @@ class SearchPage:
 
     def _show_totals(self, amount, tax):
         """把金額、稅、總計填進下方三個框；{:,} 會加千分位逗號，例如 12345 → 12,345"""
+        print('search_page.py SearchPage._show_totals()')
         self.amount_label.setText(f"{amount:,}")
         self.tax_label.setText(f"{tax:,}")
         self.total_label.setText(f"{amount + tax:,}")
 
     def _clear_totals(self):
+        print('search_page.py SearchPage._clear_totals()')
         for edit in (self.amount_label, self.tax_label, self.total_label):
             edit.clear()
 
@@ -476,6 +499,7 @@ class SearchPage:
 
     def delete_order(self):
         """按 🗑️ 時呼叫：先問使用者確定嗎，按「是」才刪掉整張單"""
+        print('search_page.py SearchPage.delete_order()')
         if self.editing_quote is not None:
             order_id = self.editing_quote.order_id     # 修改中 → 刪的就是正在改的那張
         else:
@@ -510,6 +534,7 @@ class SearchPage:
             查詢狀態 → 開始修改選到的那張單
             修改狀態 → 問要不要放棄修改
         """
+        print('search_page.py SearchPage.toggle_edit()')
         if self.editing_quote is None:
             self.start_edit()
             return
@@ -524,6 +549,7 @@ class SearchPage:
         進入修改狀態：表格暫時只剩那張單（最上面一條分隔列 + 它的品項），可以直接點兩下格子修改。
         查詢按鈕先停用，因為查詢會把表格換回查詢結果，改到一半的東西就不見了。
         """
+        print('search_page.py SearchPage.start_edit()')
         order_id = self._selected_order_id()
         if order_id is None:
             return
@@ -560,6 +586,7 @@ class SearchPage:
         表格任何一格被改都會呼叫這裡（itemChanged 訊號）。
         只有在修改狀態、而且改的是「數量」或「單價」時，才需要重算那列的總額。
         """
+        print('search_page.py SearchPage._on_item_changed()')
         if self._updating or self.editing_quote is None:
             return
         if cell.column() in (COL_QTY, COL_PRICE):
@@ -580,6 +607,7 @@ class SearchPage:
             recalc_tax=True （預設）：把稅金重算成金額 × 5%，填回稅金那列
             recalc_tax=False（剛載入時）：不重算，直接用表格裡原本的稅金
         """
+        print('search_page.py SearchPage._update_edit_totals()')
         table = self.iteminformation_table_2
         amount = 0
         tax_row = None
@@ -611,6 +639,7 @@ class SearchPage:
             2. 組成 Quote，交給 db.update_quote() 存進資料庫
             3. 回到查詢狀態，重新查詢
         """
+        print('search_page.py SearchPage.save_edit()')
         if self.editing_quote is None:
             QMessageBox.information(self.window, "還沒選要改的單",
                                     "請先點選一列，按 ✏️ 開始修改，改完再按「更新交易紀錄」。")
@@ -643,6 +672,7 @@ class SearchPage:
             3. 問使用者：全部列印 / 繼續累積（全部列印會連地址標籤一起印）
         一次只能一家公司；要印很多家就換公司、按很多次，最後一次印出。
         """
+        print('search_page.py SearchPage.print_invoice()')
         company_id = self.company_lineedit_2.text().strip()
         if not company_id:
             QMessageBox.information(self.window, "沒有指定公司", "請先在公司編號欄填入要請款的公司。")
@@ -685,6 +715,7 @@ class SearchPage:
         把待印佇列合併成一個 A4 .docx，連同這些公司的地址標籤一起產生，用預設程式打開。
         電腦上沒有可以開 .docx 的程式（沒裝 Word）時，改成打開檔案所在的資料夾，並告訴使用者檔案在哪。
         """
+        print('search_page.py SearchPage._print_pending_invoices()')
         path, label_path, failed = invoice_printer.print_pending_invoices()
         if failed:
             lines = "\n".join(f"{cid}：{reason}" for cid, reason in failed)
@@ -712,6 +743,7 @@ class SearchPage:
             errors 是錯誤訊息的 list，沒錯就是空 list []
         錯誤訊息裡的「第 N 列」是這張單的第幾個品項（不算分隔列）。
         """
+        print('search_page.py SearchPage.collect_items()')
         items, errors = [], []
         for n, row in enumerate(self._item_rows(), start=1):   # n 是第幾個品項，從 1 開始數
             values = {}
@@ -740,6 +772,7 @@ class SearchPage:
         """
         回到查詢狀態：標題改回來、表格不能改、查詢按鈕恢復可以按，再重新查詢。
         """
+        print('search_page.py SearchPage._end_edit()')
         table = self.iteminformation_table_2
         if self.editing_quote is not None:
             self.editing_quote = None
@@ -750,5 +783,6 @@ class SearchPage:
 
     def _text(self, row, col):
         """拿第 row 列、第 col 欄的文字（已經去掉前後空白）"""
+        print('search_page.py SearchPage._text()')
         cell = self.iteminformation_table_2.item(row, col)
         return cell.text().strip() if cell else ""

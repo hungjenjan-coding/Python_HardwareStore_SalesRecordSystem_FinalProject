@@ -30,6 +30,7 @@ from app.ui.mainwindow import MyApp
 # C:\Users\hzlio\Desktop\p_SalesRecord\Python_HardwareStore_SalesRecordSystem_FinalProject\HardwareStoreSalesSystem
 
 def main():
+    print('main.py main()')
     # 開程式前先備份資料庫（保留 7 天），要在 init_db 之前，備份到的才是還沒動過的樣子
     backup_database()
 

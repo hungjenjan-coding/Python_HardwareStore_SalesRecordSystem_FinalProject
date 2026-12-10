@@ -27,6 +27,7 @@ def asset_path(filename):
     輸入: 檔名，如 "icon.ico"
     輸出: 絕對路徑字串
     """
+    print('paths.py asset_path()')
     return os.path.join(ASSETS_DIR, filename)
 
 
@@ -36,6 +37,7 @@ def ui_path(filename):
     輸入: 檔名，如 "main_window.ui"
     輸出: 絕對路徑字串
     """
+    print('paths.py ui_path()')
     return os.path.join(UI_DIR, filename)
 
 

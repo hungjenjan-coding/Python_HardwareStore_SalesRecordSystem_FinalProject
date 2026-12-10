@@ -1,5 +1,6 @@
 class Company:
     def __init__(self, company_id, name, address, zip_code, settle_day):
+        print('models.py Company.__init__()')
         self.company_id = company_id   # 舅舅自訂的編號，如 "2-3"
         self.name = name
         self.address = address
@@ -12,6 +13,7 @@ class Item:
     def __init__(self, item_name, quantity, unit_price, amount,
                  outer_diameter=None, thickness=None, angle=None,
                  inner_diameter=None, teeth=None, note="", item_id=None):
+        print('models.py Item.__init__()')
         self.item_name = item_name     # 若為 '稅'，判斷為這張單的稅額那一列
         self.quantity = quantity
         self.unit_price = unit_price
@@ -28,6 +30,7 @@ class Item:
 class Quote:
     """一張銷貨單的完整內容：哪個公司、哪一天、裡面有哪些item"""
     def __init__(self, company_id, order_date, company_name, items=None, order_id=None):
+        print('models.py Quote.__init__()')
         self.company_id = company_id
         self.order_date = order_date    # 'YYYY-MM-DD'
         self.company_name = company_name
@@ -44,6 +47,7 @@ class AllQuotesCurrentPeriod:
     '''All Quotes in Current Period'''
 
     def __init__(self, quotes: list, p_start_d: str):
+        print('models.py AllQuotesCurrentPeriod.__init__()')
         # period start date
 
         self.quotes=quotes
@@ -71,6 +75,7 @@ class AllQuotesCurrentPeriod:
 
 
     def get_periodStartDate(self):
+        print('models.py AllQuotesCurrentPeriod.get_periodStartDate()')
         ## use date to determine which month is current accounting period
         ## month name
         monthName=[0,' 1',' 2',' 3',' 4',' 5',' 6',' 7',' 8',' 9','10','11','12']

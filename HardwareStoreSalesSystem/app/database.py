@@ -19,7 +19,7 @@
         另外有 get_settle_day / set_settle_day 可以單獨查、改。
     新表 payments：收款紀錄（哪家公司、哪天、收了多少），用來算還欠多少。
         相關函式見「收款」那一段。
-    舊的 shop.db 不用刪，init_db() 會自動幫 companies 表補上 settle_day 欄位、建好 payments 表。
+    舊版建的 shop.db 沒有 settle_day 欄位，要刪掉讓 init_db() 重建。
 
 單獨測試：在 SQLite_1/ 資料夾執行
     python database.py                       建表
@@ -55,6 +55,7 @@ def get_connection():
     開啟資料庫連線（已開啟外鍵檢查）。
     輸出: sqlite3 連線物件，用完要記得 close()
     """
+    print('database.py get_connection()')
     conn = sqlite3.connect(DB_PATH)
     # SQLite 預設不檢查外鍵，每個連線都要自己打開
     conn.execute("PRAGMA foreign_keys = ON")
@@ -64,13 +65,12 @@ def get_connection():
 def init_db():
     """
     建立專案需要的 8 張表。表已經存在就跳過，所以重複執行也沒關係。
-    舊版建的 shop.db 會自動補上新的欄位（見 _upgrade_tables）。
     品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
+    print('database.py init_db()')
     conn = get_connection()
     try:
         _create_tables(conn)
-        _upgrade_tables(conn)
         _fill_default_catalog(conn)
         conn.commit()
     finally:
@@ -79,6 +79,7 @@ def init_db():
 
 def _create_tables(conn):
     """init_db 用的：實際下 CREATE TABLE。拆出來是為了讓 init_db 能用 try/finally 確保連線關閉。"""
+    print('database.py _create_tables()')
     # company_id 是舅舅自己給的編號（如 "2-3"）
     # 加 NOT NULL 是因為 SQLite 的非整數主鍵預設允許空值
     conn.execute("""
@@ -177,25 +178,13 @@ def _create_tables(conn):
     """)
 
 
-def _upgrade_tables(conn):
-    """
-    init_db 用的：舊版建的 shop.db 缺新欄位就補上，裡面原本的資料都不會動。
-    CREATE TABLE IF NOT EXISTS 遇到表已經存在就整個跳過，不會幫你加欄位，所以要另外處理。
-    """
-    # PRAGMA table_info 每一列是 (欄位順序, 欄位名稱, 型別, ...)，row[1] 是欄位名稱
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(companies)")]
-    if "settle_day" not in columns:
-        # 加 NOT NULL 欄位一定要給預設值，原本的公司就都是 0（月底）
-        conn.execute("ALTER TABLE companies ADD COLUMN settle_day INTEGER NOT NULL DEFAULT 0 "
-                     "CHECK (settle_day BETWEEN 0 AND 31)")
-
-
 def _fill_default_catalog(conn):
     """
     init_db 用的：品名清單是空的才放入預設品名。
     只在空的時候放，是因為 init_db 每次開程式都會跑，
     不這樣判斷的話，舅舅之後從清單拿掉的品名下次開程式又會跑回來。
     """
+    print('database.py _fill_default_catalog()')
     count = conn.execute("SELECT COUNT(*) FROM item_catalog").fetchone()[0]
     if count == 0:
         conn.executemany(
@@ -216,6 +205,7 @@ def _build_company(row):
     """
     內部用：一列 (company_id, name, address, zip_code, settle_day) → Company 物件。
     """
+    print('database.py _build_company()')
     company = Company(*row[:5])
     return company
 
@@ -228,6 +218,7 @@ def add_company(company):
           或 settle_day 不在 0~31 回傳 "IntegrityError"
           （這幾種都是 IntegrityError 分不出來，UI 送出前最好先檢查）
     """
+    print('database.py add_company()')
     # getattr(物件, 屬性名稱, 預設值)：物件沒有這個屬性就拿預設值，不會報錯
     settle_day = getattr(company, "settle_day", MONTH_END)
     conn = get_connection()
@@ -251,6 +242,7 @@ def get_company(company_id):
     輸入: 公司編號字串，如 "2-3"
     輸出: Company 物件（含 company.settle_day）；查不到回傳 None
     """
+    print('database.py get_company()')
     conn = get_connection()
     try:
         row = conn.execute(
@@ -270,6 +262,7 @@ def get_all_companies():
     輸出: Company 物件的 list（含 settle_day）；沒有資料就是空 list
     注意: 編號是文字，"10-1" 會排在 "2-3" 前面（照字元比）
     """
+    print('database.py get_all_companies()')
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -286,6 +279,7 @@ def get_companies_with_quotes(start_date=None, end_date=None):
     輸入: start_date / end_date 是 'YYYY-MM-DD'（含頭尾），不給就是不限
     輸出: Company 物件的 list，照編號排序；沒有就是空 list
     """
+    print('database.py get_companies_with_quotes()')
     sql = ("SELECT " + _COMPANY_COLUMNS + " FROM companies "
            "WHERE company_id IN (SELECT company_id FROM sales_orders WHERE 1 = 1")
     params = []
@@ -313,6 +307,7 @@ def update_company(company):
     輸出: "Success"；編號不存在回傳 "NotFound"；
           name 是 None、settle_day 不在 0~31 等違反限制回傳 "IntegrityError"
     """
+    print('database.py update_company()')
     sql = "UPDATE companies SET name = ?, address = ?, zip_code = ?"
     params = [company.name, company.address, company.zip_code]
     if hasattr(company, "settle_day"):
@@ -346,6 +341,7 @@ def delete_company(company_id):
     輸出: "Success"；編號不存在回傳 "NotFound"；
           這家公司底下還有銷貨單 / 收款紀錄回傳 "IntegrityError"（佇列也不會被刪）
     """
+    print('database.py delete_company()')
     conn = get_connection()
     try:
         # 三個 DELETE 在同一個交易裡：公司刪不掉的話，前面刪的佇列也會 rollback 回來
@@ -371,6 +367,7 @@ def get_settle_day(company_id):
     輸入: 公司編號
     輸出: 1~31（每月幾號），MONTH_END（0）代表月底；公司不存在回傳 None
     """
+    print('database.py get_settle_day()')
     conn = get_connection()
     try:
         row = conn.execute("SELECT settle_day FROM companies WHERE company_id = ?",
@@ -386,6 +383,7 @@ def set_settle_day(company_id, settle_day):
     輸入: 公司編號；settle_day 是 1~31，或 MONTH_END（0）代表月底
     輸出: "Success"；公司不存在回傳 "NotFound"；不在 0~31 或是 None 回傳 "IntegrityError"
     """
+    print('database.py set_settle_day()')
     conn = get_connection()
     try:
         cur = conn.execute("UPDATE companies SET settle_day = ? WHERE company_id = ?",
@@ -413,6 +411,7 @@ def add_quote(quote):
     輸出: "Success"，並把 quote.order_id 和每個 item.item_id 補上；
           公司編號不存在、或必填欄位是 None 時回傳 "IntegrityError"，整張單都不會寫入
     """
+    print('database.py add_quote()')
     conn = get_connection()
     try:
         cur = conn.execute(
@@ -448,6 +447,7 @@ def update_quote(quote):
           公司編號不存在、必填欄位是 None 回傳 "IntegrityError"
           （失敗時整張單維持修改前的樣子）
     """
+    print('database.py update_quote()')
     # 還沒存過的單沒有單號，沒東西可以改
     if quote.order_id is None:
         return "NotFound"
@@ -485,6 +485,7 @@ def delete_quote(order_id):
     輸入: 單號 (int)
     輸出: "Success"；單號不存在回傳 "NotFound"
     """
+    print('database.py delete_quote()')
     conn = get_connection()
     try:
         # 順序很重要：先刪子表（品項），再刪父表（單頭），不然外鍵會擋
@@ -507,6 +508,7 @@ def _insert_items(conn, order_id, items):
     內部用：把一串 Item 寫進 order_items，不 commit（由呼叫的函式決定何時 commit）。
     輸出: 每個品項新產生的 item_id 組成的 list，順序跟 items 一樣
     """
+    print('database.py _insert_items()')
     item_ids = []
     for item in items:
         cur = conn.execute(
@@ -532,6 +534,7 @@ _QUOTE_COLUMNS = ("company_id, order_date, order_id, "
 
 def _get_items(conn, order_id):
     """內部用：讀出某張單的所有品項，照輸入順序排。"""
+    print('database.py _get_items()')
     rows = conn.execute(
         """SELECT item_name, quantity, unit_price, amount,
                   outer_diameter, thickness, angle, inner_diameter, teeth,
@@ -546,6 +549,7 @@ def _get_items(conn, order_id):
 
 def _build_quote(conn, row):
     """內部用：把 _QUOTE_COLUMNS 查出來的一列加上品項，組成 Quote 物件（含公司名稱）。"""
+    print('database.py _build_quote()')
     company_id, order_date, order_id, company_name = row
     quote = Quote(company_id, order_date,company_name, _get_items(conn, order_id), order_id)
     return quote
@@ -557,6 +561,7 @@ def get_quote(order_id):
     輸入: 單號 (int)
     輸出: Quote 物件，items 裡是 Item 物件，company_name 會帶好公司名稱；查不到回傳 None
     """
+    print('database.py get_quote()')
     conn = get_connection()
     try:
         row = conn.execute(
@@ -575,6 +580,7 @@ def _fetch_quotes(where, params, start_date=None, end_date=None):
     內部用：照條件撈出銷貨單，加上日期範圍，照日期由舊到新排好，組成 Quote list。
     where 是 WHERE 後面的條件字串（只能是程式裡寫死的字串），params 是對應的值。
     """
+    print('database.py _fetch_quotes()')
     sql = "SELECT " + _QUOTE_COLUMNS + " FROM sales_orders WHERE " + where
     params = list(params)
     # 日期是 'YYYY-MM-DD' 字串，月日有補 0，字串比大小剛好等於日期先後
@@ -600,6 +606,7 @@ def get_quotes_by_company(company_id, start_date=None, end_date=None):
     輸入: 公司編號；start_date / end_date 是 'YYYY-MM-DD'，不給就是不限
     輸出: Quote 物件的 list，照日期由舊到新；沒有資料就是空 list
     """
+    print('database.py get_quotes_by_company()')
     return _fetch_quotes("company_id = ?", [company_id], start_date, end_date)
 
 
@@ -609,6 +616,7 @@ def get_quotes_by_date(start_date=None, end_date=None):
     輸入: start_date / end_date 是 'YYYY-MM-DD'，不給就是不限；兩個都不給 = 全部的單
     輸出: Quote 物件的 list，照日期由舊到新；沒有資料就是空 list
     """
+    print('database.py get_quotes_by_date()')
     return _fetch_quotes("1 = 1", [], start_date, end_date)
 
 
@@ -620,6 +628,7 @@ def get_quotes_by_item(item_name, start_date=None, end_date=None):
     輸出: Quote 物件的 list，照日期由舊到新；每張單的 items 是整張單的所有品項，
           不只符合的那一項（介面要自己挑出來顯示）；沒有資料就是空 list
     """
+    print('database.py get_quotes_by_item()')
     # % 和 _ 在 LIKE 裡是萬用字元，先跳脫掉，品名裡真的有這兩個字元時才不會亂配
     escaped = item_name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     where = ("order_id IN (SELECT order_id FROM order_items "
@@ -637,6 +646,7 @@ def add_catalog_item(item_name):
     輸入: 品名字串，如 "高速鋼鋸片"
     輸出: "Success"；品名已經存在或是 None 回傳 "IntegrityError"
     """
+    print('database.py add_catalog_item()')
     conn = get_connection()
     try:
         conn.execute(
@@ -657,6 +667,7 @@ def delete_catalog_item(item_name):
     輸入: 品名字串
     輸出: "Success"；清單裡本來就沒有回傳 "NotFound"
     """
+    print('database.py delete_catalog_item()')
     conn = get_connection()
     try:
         cur = conn.execute("DELETE FROM item_catalog WHERE item_name = ?", (item_name,))
@@ -673,6 +684,7 @@ def get_catalog_items():
     列出所有常用品名（給下拉選單用，照字元編碼排序，中文不會照筆畫）。
     輸出: 品名字串的 list
     """
+    print('database.py get_catalog_items()')
     conn = get_connection()
     try:
         rows = conn.execute("SELECT item_name FROM item_catalog ORDER BY item_name").fetchall()
@@ -690,6 +702,7 @@ def enqueue_label(company_id):
     輸出: "Success"；已經在佇列裡等著印回傳 "AlreadyQueued"（不重複加入）；
           公司編號不存在回傳 "IntegrityError"
     """
+    print('database.py enqueue_label()')
     conn = get_connection()
     try:
         exists = conn.execute(
@@ -715,6 +728,7 @@ def get_pending_labels():
     列出還沒印的標籤（照加入順序）。
     輸出: (queue_id, Company) 的 list；沒有就是空 list
     """
+    print('database.py get_pending_labels()')
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -732,6 +746,7 @@ def get_next_label_cell():
     """
     貼紙下一個空格的位置（0~11，由左到右、由上到下）。沒設定過就是 0。
     """
+    print('database.py get_next_label_cell()')
     conn = get_connection()
     try:
         row = conn.execute("SELECT value FROM settings WHERE key = 'next_label_cell'").fetchone()
@@ -744,6 +759,7 @@ def set_next_label_cell(cell):
     """
     設定貼紙下一個空格（換新的一張貼紙時設為 0）。
     """
+    print('database.py set_next_label_cell()')
     conn = get_connection()
     try:
         conn.execute(
@@ -760,6 +776,7 @@ def mark_labels_printed(queue_ids, next_cell):
     把一批標籤標記為已印，並更新貼紙下一個空格。兩件事一起寫入，避免只成功一半。
     輸入: queue_id 的 list；印完後的下一個空格（0~11）
     """
+    print('database.py mark_labels_printed()')
     conn = get_connection()
     try:
         conn.executemany(
@@ -785,6 +802,7 @@ def enqueue_invoice(company_id, start_date, end_date):
     輸出: "Success"；同一家公司、同樣日期已經在佇列裡等著印回傳 "AlreadyQueued"（不重複加入）；
           公司編號不存在回傳 "IntegrityError"
     """
+    print('database.py enqueue_invoice()')
     conn = get_connection()
     try:
         exists = conn.execute(
@@ -812,6 +830,7 @@ def get_pending_invoices():
     列出還沒印的請款單（照加入順序）。
     輸出: (queue_id, company_id, start_date, end_date) 的 list；沒有就是空 list
     """
+    print('database.py get_pending_invoices()')
     conn = get_connection()
     try:
         return conn.execute(
@@ -824,6 +843,7 @@ def get_pending_invoices():
 
 def mark_invoices_printed(queue_ids):
     """把一批請款單標記為已印。輸入: queue_id 的 list"""
+    print('database.py mark_invoices_printed()')
     conn = get_connection()
     try:
         conn.executemany(

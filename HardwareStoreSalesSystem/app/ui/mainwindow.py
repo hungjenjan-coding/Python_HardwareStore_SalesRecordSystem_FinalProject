@@ -14,6 +14,7 @@ class MyApp(QMainWindow):
     """
 
     def __init__(self):
+        print('mainwindow.py MyApp.__init__()')
         super().__init__()  # 呼叫 QMainWindow 父類別建構子
         uic.loadUi(ui_path("userinterface.ui"), self)  # 載入 Qt Designer 設計的介面到目前主視窗
         # loadUi 之後，.ui 裡每個元件都會變成 self.objectName，例如分頁元件是 self.mainpage
@@ -41,6 +42,7 @@ class MyApp(QMainWindow):
             2. 整個畫面包進捲動區（QScrollArea），視窗比內容小的時候出現捲軸
             3. 視窗開啟時，原本的大小放得下就用原本的，放不下就直接最大化
         """
+        print('mainwindow.py MyApp._fit_to_screen()')
         # 1. 分頁最小尺寸：childrenRect() 是「所有子元件合起來的範圍」，右下角再留一點邊
         margin = 10
         for i in range(self.mainpage.count()):

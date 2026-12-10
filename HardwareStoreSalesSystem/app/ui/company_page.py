@@ -71,6 +71,7 @@ MONTH_END = db.MONTH_END
 
 def show_cursor_tip(window, text, msec=2500, font_pt=25):
     """在滑鼠旁邊跳出小提示（類似 tooltip），時間到自動消失，不用按確定。font_pt 是字體大小"""
+    print('company_page.py show_cursor_tip()')
     html_text = f"<span style='font-size:{font_pt}pt;'>{html.escape(text)}</span>"   # 用 HTML 放大字體
     QToolTip.showText(QCursor.pos(), html_text, window, window.rect(), msec)
 
@@ -80,6 +81,7 @@ def text_or_none(lineedit):
     讀輸入框的文字（去掉前後空白）。
     沒填 → 回傳 None，存進資料庫就是 NULL（代表「沒有資料」），而不是一個空字串。
     """
+    print('company_page.py text_or_none()')
     text = lineedit.text().strip()
     return text if text else None
 
@@ -92,6 +94,7 @@ def read_settle_day(lineedit, radiobutton):
         1~31            數字框填的日期
         None            填錯了（不是數字、或不在 1~31），呼叫的人要跳警告
     """
+    print('company_page.py read_settle_day()')
     if radiobutton.isChecked():
         return MONTH_END
     text = lineedit.text().strip()
@@ -105,6 +108,7 @@ def read_settle_day(lineedit, radiobutton):
 
 def show_settle_day(lineedit, radiobutton, settle_day):
     """把資料庫的結算日期顯示到畫面上：0 → 勾月底；1~31 → 填進數字框"""
+    print('company_page.py show_settle_day()')
     if settle_day == MONTH_END:
         radiobutton.setChecked(True)
         lineedit.clear()
@@ -125,6 +129,7 @@ class CompanyPage:
         on_companies_changed：公司新增 / 修改 / 刪除之後要呼叫的函式（可以不給）
             例如第 2 頁的 reload_companies，讓那頁的公司下拉選單也更新
         """
+        print('company_page.py CompanyPage.__init__()')
         self.window = window
         self.on_companies_changed = on_companies_changed
 
@@ -141,6 +146,7 @@ class CompanyPage:
         用 objectName 在視窗裡找出第 3 頁的每個元件，存成 self.xxx。
         組內統一的命名規則：self. 後面的變數名稱 = .ui 裡的元件名稱。
         """
+        print('company_page.py CompanyPage._find_widgets()')
         w = self.window
         # 左邊：新增公司資料
         self.addcompanyID_lineedit = w.findChild(QLineEdit, "addcompanyID_lineedit")
@@ -173,6 +179,7 @@ class CompanyPage:
             按「修改客戶資料」            → edit_company
             按「清除客戶資料」            → delete_company
         """
+        print('company_page.py CompanyPage._connect_signals()')
         self.addcompany_pushbutton.clicked.connect(self.add_company)
 
         # 左邊新增區：每一格按 Enter 跳下一格，最後一格按 Enter = 按「新增公司」（右邊修改區不做）
@@ -203,6 +210,7 @@ class CompanyPage:
         左邊新增區某一格按 Enter：跳到下一個可以填的格子，字全選（直接打就蓋掉）；
         後面沒有可以填的格子了（結算日期，或勾了月底時的郵遞區號）→ 等於按「新增公司」
         """
+        print('company_page.py CompanyPage._on_add_enter()')
         for nxt in self.add_inputs[self.add_inputs.index(lineedit) + 1:]:
             if nxt.isEnabled():          # 勾了「月底」時結算日期是灰色的，跳過
                 nxt.setFocus()
@@ -212,6 +220,7 @@ class CompanyPage:
 
     def add_company(self):
         """按「新增公司」時呼叫：檢查必填 → 存進資料庫 → 清空左邊的輸入框"""
+        print('company_page.py CompanyPage.add_company()')
         company_id = text_or_none(self.addcompanyID_lineedit)
         name = text_or_none(self.addcompanyname_lineedit)
         # 公司編號、名稱是必填（資料庫裡是 NOT NULL）
@@ -248,6 +257,7 @@ class CompanyPage:
 
     def search_company(self):
         """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
+        print('company_page.py CompanyPage.search_company()')
         company_id = self.searchcompanyID_lineedit.text().strip()  # 去除前後空白
         display_text = ""  # 預設顯示文字
         print(company_id)
@@ -270,6 +280,7 @@ class CompanyPage:
 
     def edit_company(self):
         """按「修改客戶資料」時呼叫：把右邊的內容存回資料庫（公司編號不能改）"""
+        print('company_page.py CompanyPage.edit_company()')
         name = text_or_none(self.editcompanyname_lineedit)
         if name is None:
             QMessageBox.warning(self.window, "資料不完整", "公司名稱不能是空的。")
@@ -298,6 +309,7 @@ class CompanyPage:
 
     def delete_company(self):
         """按「清除客戶資料」時呼叫：先問使用者確定嗎，按「是」才刪"""
+        print('company_page.py CompanyPage.delete_company()')
         if self.current_company_id is None:
             QMessageBox.information(self.window, "還沒查詢", "請先輸入公司編號再刪除。")
             return
@@ -328,6 +340,7 @@ class CompanyPage:
 
     def _clear_edit_fields(self):
         """清空右邊的名稱、地址、郵遞區號、結算日期，並忘記目前查到的公司"""
+        print('company_page.py CompanyPage._clear_edit_fields()')
         self.current_company_id = None
         for lineedit in (self.editcompanyname_lineedit, self.editcompanylocation_lineedit,
                          self.editcompanypostcode_lineedit):
@@ -337,6 +350,7 @@ class CompanyPage:
 
     def _notify_changed(self):
         """公司資料變了：如果有給 on_companies_changed，就呼叫它（讓別頁的公司選單更新）"""
+        print('company_page.py CompanyPage._notify_changed()')
         if self.on_companies_changed is not None:
             self.on_companies_changed()
 

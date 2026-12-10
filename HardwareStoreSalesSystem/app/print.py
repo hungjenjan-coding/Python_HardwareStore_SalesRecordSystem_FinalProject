@@ -36,20 +36,25 @@ from app.database import get_pending_labels, get_next_label_cell, mark_labels_pr
 
 def _to_date(s):
     """'YYYY-MM-DD' 字串 -> date"""
+    print('print.py _to_date()')
     return datetime.strptime(s, "%Y-%m-%d").date()
 
 def _fmt(n):
     """數字加千分位，如 12345 -> '12,345'"""
+    print('print.py _fmt()')
     return f"{n:,}"
 
 def _prev_month(year, month):
+    print('print.py _prev_month()')
     return (year - 1, 12) if month == 1 else (year, month - 1)
 
 def _next_month(year, month):
+    print('print.py _next_month()')
     return (year + 1, 1) if month == 12 else (year, month + 1)
 
 def _settle_date(year, month, settle_day):
     """某年某月的結算日（date）。月底結算或結算日超過當月天數時，回傳當月最後一天"""
+    print('print.py _settle_date()')
     last = calendar.monthrange(year, month)[1]
     if settle_day == MONTH_END or settle_day > last:
         return date(year, month, last)
@@ -61,6 +66,7 @@ def period_of(d, settle_day):
     輸入: d = date；settle_day = 公司的結算日（0 代表月底）
     輸出: (開始日, 結束日) 兩個 date，含頭尾
     """
+    print('print.py period_of()')
     end = _settle_date(d.year, d.month, settle_day)
     if d > end:                                   # 已經過了這個月的結算日，算下一期
         end = _settle_date(*_next_month(d.year, d.month), settle_day)
@@ -77,6 +83,7 @@ def split_by_settle_day(quotes, settle_day, start_date, end_date):
     輸出: AllQuotesCurrentPeriod list，由舊到新，最後一個是本期（end_date 所在的那一期）；
           中間沒有單的週期也會有（quotes_count = 0）
     """
+    print('print.py split_by_settle_day()')
     ranges = [period_of(end_date, settle_day)]
     while ranges[0][0] > start_date:              # 往前補週期，直到蓋住開始日
         ranges.insert(0, period_of(ranges[0][0] - timedelta(days=1), settle_day))
@@ -99,6 +106,7 @@ def build_data(company, periods):
     本期: 最後一個週期，不印尚欠
     總欠額: 前期尚欠 + 本期金額 + 本期稅額
     """
+    print('print.py build_data()')
     past = [p for p in periods[:-1] if p.quotes_count > 0]
     current = periods[-1]
 
@@ -128,6 +136,7 @@ def invoice_data(company_id, start_date, end_date):
     輸出: 給模板的 dict（見 build_data）
     錯誤: 查不到公司、開始日晚於結束日、範圍內沒有單 → ValueError（訊息可以直接顯示給使用者）
     """
+    print('print.py invoice_data()')
     company = get_company(company_id)
     if company is None:
         raise ValueError(f"查不到公司編號 {company_id}")
@@ -167,6 +176,7 @@ _ROW_H_BOTTOM = 8000
 
 def _render_invoice(data):
     """用模板產生一張 A6 請款單，回傳它內文的 XML 元素（不含頁面設定）"""
+    print('print.py _render_invoice()')
     doc = DocxTemplate(INVOICE_TEMPLATE_DIR)
     doc.render(data)
     body = doc.docx.element.body
@@ -175,6 +185,7 @@ def _render_invoice(data):
 
 def _set(parent, tag, **attrs):
     """在 parent 底下加一個 <w:tag w:屬性=值 ...>，回傳它"""
+    print('print.py _set()')
     el = OxmlElement(tag)
     for k, v in attrs.items():
         el.set(qn(f"w:{k}"), str(v))
@@ -184,6 +195,7 @@ def _set(parent, tag, **attrs):
 
 def _setup_sheet_table(table):
     """把表格設成固定大小、格子內留邊、不印框線"""
+    print('print.py _setup_sheet_table()')
     # Word 對 tblPr 裡面的順序很嚴格（tblStyle, tblW, tblInd, tblBorders, tblLayout, tblCellMar, tblLook）
     # 所以先把 python-docx 預設放的 tblW、tblLook 拿掉，再照順序加
     tblPr = table._tbl.tblPr
@@ -229,6 +241,7 @@ def merge_invoices_to_a4(data_list, out_path):
     輸出: out_path
     注意: 一張 A6 的內容太長（前期太多）會被格子切掉，印之前先看一下
     """
+    print('print.py merge_invoices_to_a4()')
     # 用模板本身當底，樣式、字型才會一樣；把內容清掉、頁面改成 A4
     doc = Document(INVOICE_TEMPLATE_DIR)
     body = doc.element.body
@@ -273,6 +286,7 @@ def print_invoice(company_id, start_date, end_date):
     平常 UI 用佇列 + print_pending_invoices；這個留給測試或只要印一張的時候用。
     輸出: 產生的 .docx 路徑
     """
+    print('print.py print_invoice()')
     data = invoice_data(company_id, start_date, end_date)
     month = data["本月"]["月份"].strip()
     # 檔名用公司編號（如 2-3），不用公司名稱：名稱裡可能有 \ / : * ? 這些檔名不能用的符號
@@ -289,6 +303,7 @@ def print_pending_invoices():
           失敗清單是 (company_id, 原因) 的 list，例如那段日期的單後來被刪光了；
           失敗的那幾筆不會標記為已印，留在佇列裡，也不會印它的標籤
     """
+    print('print.py print_pending_invoices()')
     pending = get_pending_invoices()
     if not pending:
         return None, None, []
@@ -322,6 +337,7 @@ def approve_invoice(company_id):
     輸出: 同 enqueue_label，"Success" / "AlreadyQueued" / "IntegrityError"
     標籤累積後用 label.print_pending_labels() 批次印出
     """
+    print('print.py approve_invoice()')
     return enqueue_label(company_id)
 
 # ============================================================
@@ -341,6 +357,7 @@ def print_labels(companies, skip=0, out_name="地址標籤.docx"):
     輸出: 產生的 .docx 路徑
     一頁 12 張，超過自動換頁；最後不足的格子留空
     """
+    print('print.py print_labels()')
     cells = [_BLANK] * skip
     for c in companies:
         cells.append({
@@ -368,6 +385,7 @@ def print_pending_labels():
     自動從貼紙的下一個空格開始，印完更新空格位置並標記為已印。
     輸出: 產生的 .docx 路徑；佇列是空的回傳 None
     """
+    print('print.py print_pending_labels()')
     pending = get_pending_labels()
     if not pending:
         return None

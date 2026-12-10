@@ -27,6 +27,7 @@ def backup_database():
     輸出: 新備份的路徑；還沒有 shop.db（第一次開程式）就不用備份，回傳 None
     備份失敗（例如硬碟滿了）不會讓程式打不開，只會在終端機印出原因。
     """
+    print('backup.py backup_database()')
     if not os.path.exists(DB_PATH):
         return None
 
@@ -59,6 +60,7 @@ def remove_old_backups(now=None):
     輸入: now 是「現在」的時間，測試用；不給就是真的現在
     輸出: 刪掉的檔名 list
     """
+    print('backup.py remove_old_backups()')
     if not os.path.isdir(BACKUP_DIR):
         return []
     limit = (now or datetime.now()) - timedelta(days=KEEP_DAYS)
