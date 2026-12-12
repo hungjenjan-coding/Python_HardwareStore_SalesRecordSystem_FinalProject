@@ -462,7 +462,7 @@ class AddPage:
         company_id = self.company_lineedit.text().strip()  # 取得公司編號
         order_date = self._get_order_date_str()  # 取得單據日期
 
-        if not company_id:  # 檢查公司編號是否已填
+        if not company_id or '-' not in company_id:  # 檢查公司編號是否已填
             QMessageBox.warning(self.window, "欄位未完整", "請先輸入「公司編號」。")
             return
 

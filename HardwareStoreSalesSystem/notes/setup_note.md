@@ -8,3 +8,5 @@ xattr -d com.apple.quarantine
 再輸入下面這段，一樣拖入檔案後按 Enter：
 chmod +x
 現在雙擊 .command 檔案，應該就能執行了。
+
+要下載最新的python
