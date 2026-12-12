@@ -410,14 +410,19 @@ class SearchPage:
         self._updating = True
         table.clearSpans()       # 清掉上次的合併格，不然換資料後還會留著
         table.setRowCount(0)
+        shown_items = []   # 表格上顯示的所有品項，查完用來算整批的金額 / 稅 / 總計
         for quote in self._collect_filtered_quotes():
             items = [i for i in quote.items
                      if not keyword or keyword in str(i.item_name).lower()]
             self._append_header_row(quote)
             for item in items:
                 self._append_item_row(item, quote.order_id, editable=False)
+            shown_items.extend(items)
         self._updating = False
-        self._clear_totals()
+        if shown_items:
+            self._show_totals(*split_tax(shown_items))   # 整批查詢結果的合計（點某一列會改顯示那張單的）
+        else:
+            self._clear_totals()
 
     # ---------- 表格的兩種列：分隔列、品項列 ----------
 
