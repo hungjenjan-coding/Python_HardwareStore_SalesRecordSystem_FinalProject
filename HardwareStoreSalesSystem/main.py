@@ -18,6 +18,7 @@
 import os
 import sys
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
@@ -37,7 +38,16 @@ def main():
     # 先確保資料表存在，視窗一打開就可以直接讀資料
     init_db()
 
-    qt_app = QApplication([])
+    # 強制亮色：Windows 開深色模式時，Qt 會跟著變暗，字會很難看清楚
+    # 這個 flag 要在 QApplication 建立之前加（Qt 6.5+ 才有 colorScheme API）
+    sys.argv.append("-platform")
+    sys.argv.append("windows:darkmode=0")
+    qt_app = QApplication(sys.argv)
+    qt_app.setStyle("Fusion")
+    try:
+        qt_app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    except AttributeError:
+        pass
 
     icon_file = asset_path("icon.ico")
     if os.path.exists(icon_file):
