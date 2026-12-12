@@ -158,13 +158,21 @@ def is_tax(item_name):
     return "稅" in item_name
 
 
-def to_number(text, kind):
+# 使用者打的數字（尺寸、齒數、數量、單價）最多 9 位數；
+# 金額（數量 × 單價）和稅金是算出來的，上限放寬到 9 位數 × 9 位數，約 10^18。
+# 這樣才不會超過 SQLite 整數的上限（約 9.2×10^18），存檔時程式不會當掉
+MAX_NUMBER = 999_999_999
+MAX_AMOUNT = MAX_NUMBER * MAX_NUMBER
+
+
+def to_number(text, kind, limit=MAX_NUMBER):
     """
     把表格格子裡的文字轉成數字。
     輸入: text 是格子裡的文字；kind 是要轉成的型別（int 或 float）
     輸出: 三種可能
         空白              → None（代表沒填）
         轉不了（如 "abc"）→ 字串 "bad"（讓呼叫的人知道填錯了）
+        太大（超過 limit，預設 MAX_NUMBER）或 inf → 字串 "big"；nan 算轉不了 → "bad"
         轉得了            → 數字
     例: to_number("1,200", int) → 1200（逗號會先拿掉）
     """
@@ -172,9 +180,15 @@ def to_number(text, kind):
     if text == "":
         return None
     try:
-        return kind(text.replace(",", ""))
+        value = kind(text.replace(",", ""))
     except ValueError:      # int("abc") 這種轉不了的情況會丟出 ValueError
         return "bad"
+    if value != value:      # 只有 nan（not a number）自己不等於自己
+        return "bad"
+    # 太大的數字存不進資料庫（SQLite 整數上限約 9.2×10^18）；float("1e999") 是 inf，一樣算太大
+    if abs(value) > limit:
+        return "big"
+    return value
 
 
 def show_number(value):
@@ -654,7 +668,7 @@ class SearchPage:
             if is_tax(self._text(row, COL_NAME)):
                 tax_row = row
                 continue
-            value = to_number(self._text(row, COL_AMOUNT), int)
+            value = to_number(self._text(row, COL_AMOUNT), int, MAX_AMOUNT)
             if isinstance(value, int):      # 總額空白（None）的列不算
                 amount += value
 
@@ -667,7 +681,7 @@ class SearchPage:
                     table.item(tax_row, col).setText("1" if col == COL_QTY else str(tax))
                 self._updating = False
             else:
-                value = to_number(self._text(tax_row, COL_AMOUNT), int)
+                value = to_number(self._text(tax_row, COL_AMOUNT), int, MAX_AMOUNT)
                 tax = value if isinstance(value, int) else 0
         self._show_totals(amount, tax)
 
@@ -792,9 +806,15 @@ class SearchPage:
                 if kind is str:             # 文字欄位（品名）不用轉
                     values[attr] = text
                     continue
-                value = to_number(text, kind)
+                # 金額、稅金那列的單價是算出來的，上限放寬
+                big_ok = col == COL_AMOUNT or (col == COL_PRICE and is_tax(values["item_name"]))
+                limit = MAX_AMOUNT if big_ok else MAX_NUMBER
+                value = to_number(text, kind, limit)
                 if value == "bad":
                     errors.append(f"第 {n} 列「{title}」不是正確的數字：{text}")
+                if value == "big":
+                    errors.append(f"第 {n} 列「{title}」太大了（最多 {limit:,}）：{text}")
+                if value in ("bad", "big"):
                     bad.add(attr)
                     value = None
                 values[attr] = value

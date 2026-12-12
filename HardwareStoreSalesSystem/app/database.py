@@ -215,7 +215,7 @@ def add_company(company):
         )
         conn.commit()
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         return "IntegrityError"
     finally:
         conn.close()
@@ -305,7 +305,7 @@ def update_company(company):
         if cur.rowcount == 0:
             return "NotFound"
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         conn.rollback()
         return "IntegrityError"
     finally:
@@ -334,7 +334,7 @@ def delete_company(company_id):
             return "NotFound"
         conn.commit()
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         # PRAGMA foreign_keys = ON 的效果：還有銷貨單 / 收款紀錄指著這家公司就會進到這裡
         conn.rollback()
         return "IntegrityError"
@@ -373,7 +373,7 @@ def set_settle_day(company_id, settle_day):
         if cur.rowcount == 0:
             return "NotFound"
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         conn.rollback()
         return "IntegrityError"
     finally:
@@ -410,7 +410,7 @@ def add_quote(quote):
         for item, item_id in zip(quote.items, item_ids):
             item.item_id = item_id
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         conn.rollback()
         return "IntegrityError"
     finally:
@@ -453,7 +453,7 @@ def update_quote(quote):
         for item, item_id in zip(quote.items, item_ids):
             item.item_id = item_id
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         conn.rollback()
         return "IntegrityError"
     finally:
@@ -477,7 +477,7 @@ def delete_quote(order_id):
         if cur.rowcount == 0:
             return "NotFound"
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         conn.rollback()
         return "IntegrityError"
     finally:
@@ -655,7 +655,7 @@ def add_catalog_item(item_name):
         )
         conn.commit()
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         return "IntegrityError"
     finally:
         conn.close()
@@ -717,7 +717,7 @@ def enqueue_label(company_id):
         )
         conn.commit()
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         return "IntegrityError"
     finally:
         conn.close()
@@ -819,7 +819,7 @@ def enqueue_invoice(company_id, start_date, end_date):
         )
         conn.commit()
         return "Success"
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
         return "IntegrityError"
     finally:
         conn.close()
