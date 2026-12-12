@@ -16,7 +16,7 @@ from app.database import (get_company, get_quotes_by_company, enqueue_label, MON
 
 #地址貼紙用
 from app.paths import LABEL_TEMPLATE_DIR, EXPORT_DIR
-from app.database import get_pending_labels, get_next_label_cell, mark_labels_printed
+from app.database import get_pending_labels, mark_labels_printed
 
 # ============================================================
 # 印出請款單
@@ -233,11 +233,12 @@ def _setup_sheet_table(table):
             _set(tcMar, "w:right", w=_A6_MARGIN if j == 0 else _CELL_MARGIN, type="dxa")
 
 
-def merge_invoices_to_a4(data_list, out_path):
+def merge_invoices_to_a4(data_list, out_path, skip=0):
     """
     把好幾張 A6 請款單排在 A4 上（由左到右、由上到下，一頁 4 張），存成一個 .docx。
     輸入: data_list = 每張請款單的模板資料（invoice_data 的回傳值）的 list
           out_path = 存檔路徑
+          skip = 前面空幾格（A4 紙上次已經印過一部分時使用，由左到右、由上到下數）
     輸出: out_path
     注意: 一張 A6 的內容太長（前期太多）會被格子切掉，印之前先看一下
     """
@@ -253,11 +254,12 @@ def merge_invoices_to_a4(data_list, out_path):
     sec.top_margin = sec.bottom_margin = Twips(_PAGE_MARGIN)
     sec.left_margin = sec.right_margin = Twips(_PAGE_MARGIN)
 
-    rows = (len(data_list) + 1) // 2
+    rows = (skip + len(data_list) + 1) // 2
     table = doc.add_table(rows=rows, cols=2)
     _setup_sheet_table(table)
 
-    for i, data in enumerate(data_list):
+    for n, data in enumerate(data_list):
+        i = skip + n                              # 前面 skip 格留空
         cell = table.cell(i // 2, i % 2)
         tc = cell._tc
         for p in tc.findall(qn("w:p")):          # 拿掉新格子預設的空段落
@@ -383,7 +385,7 @@ def print_labels(companies, skip=0, out_name="地址標籤.docx"):
 def print_pending_labels():
     """
     批次印出佇列裡所有還沒印的標籤。
-    自動從貼紙的下一個空格開始，印完更新空格位置並標記為已印。
+    每次都從貼紙左上角第一格開始，印完標記為已印。
     輸出: 產生的 .docx 路徑；佇列是空的回傳 None
     """
     print('print.py print_pending_labels()')
@@ -391,13 +393,11 @@ def print_pending_labels():
     if not pending:
         return None
 
-    skip = get_next_label_cell()
     companies = [c for _, c in pending]
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
-    path = print_labels(companies, skip=skip, out_name=f"地址標籤_{stamp}.docx")
+    path = print_labels(companies, out_name=f"地址標籤_{stamp}.docx")   # 每次都從左上角第一格開始
 
-    next_cell = (skip + len(companies)) % LABELS_PER_SHEET   # 剛好用完一張就回到 0
-    mark_labels_printed([qid for qid, _ in pending], next_cell)
+    mark_labels_printed([qid for qid, _ in pending], 0)
     return path
 
 
