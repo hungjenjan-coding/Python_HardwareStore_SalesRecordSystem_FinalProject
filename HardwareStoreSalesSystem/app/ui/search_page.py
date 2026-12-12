@@ -63,6 +63,8 @@
 import html
 from decimal import Decimal, ROUND_CEILING
 import os
+import subprocess
+import sys
 
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtGui import QCursor, QIcon
@@ -84,6 +86,16 @@ from app.ui.source_dialog import (SOURCE_TEXTS, NO_SOURCE_TEXT, needs_source,
 # ============================================================
 
 TAX_RATE = 0.05     # 營業稅 5%
+
+
+def open_path(p):
+    """用系統預設程式打開檔案或資料夾（Windows / Mac / Linux 都能用）。"""
+    if sys.platform == "win32":
+        os.startfile(p)
+    elif sys.platform == "darwin":
+        subprocess.run(["open", p], check=True)
+    else:
+        subprocess.run(["xdg-open", p], check=True)
 
 
 def calc_tax(amount: int) -> int:
@@ -785,9 +797,12 @@ class SearchPage:
         files = [f for f in (path, label_path) if f]
         try:
             for f in files:
-                os.startfile(f)       # Windows：用預設程式（Word）打開
-        except OSError:               # 沒有程式可以開 .docx
-            os.startfile(os.path.dirname(path))   # 打開資料夾
+                open_path(f)          # 用預設程式（Word）打開
+        except (OSError, subprocess.CalledProcessError):   # 沒有程式可以開 .docx
+            try:
+                open_path(os.path.dirname(path))   # 打開資料夾
+            except (OSError, subprocess.CalledProcessError):
+                pass
             QMessageBox.information(
                 self.window, "找不到可以開 Word 檔的程式",
                 "檔案已經產生，但這台電腦沒有可以開 .docx 的程式（例如 Word）。\n"

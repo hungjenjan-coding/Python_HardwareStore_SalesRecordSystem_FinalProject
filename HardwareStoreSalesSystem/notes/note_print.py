@@ -337,7 +337,7 @@ note_print.py —— app/print.py（請款單、地址標籤列印）的小抄
 #   doc.save(輸出)                         # 存檔仍然由 DocxTemplate 的 save 做
 #
 # ---- 食譜 E：列印後想直接用 Word 打開 ----（search_page.py）
-#   os.startfile(.docx路徑)               # Windows：用預設程式開；沒裝 Word 會 OSError
+#   open_path(.docx路徑)                  # search_page.py 的跨平台函式：Windows 用 os.startfile，Mac 用 open；沒程式可開會丟 OSError / CalledProcessError
 #
 # ---- 食譜 F：貼紙用過一部分，從中間開始印 ----
 #   標籤佇列會記住「下一個空格」（get_next_label_cell）。印之前 cells = [_BLANK] * skip + 公司們，

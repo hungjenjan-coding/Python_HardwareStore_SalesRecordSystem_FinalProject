@@ -185,7 +185,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #                           → merge_invoices_to_a4：每張填進 請款單模板.docx，排成一頁 4 張的 A4（note_print.py 第 5 節）
 #                           → db.mark_invoices_printed
 #                           → 這些公司各 db.enqueue_label → print_pending_labels → print_labels（標籤模板.docx）
-#                           → 回傳 (請款單路徑, 標籤路徑, 失敗清單) → os.startfile 用 Word 打開；沒有 Word 就開資料夾
+#                           → 回傳 (請款單路徑, 標籤路徑, 失敗清單) → open_path 用預設程式（Word）打開；沒有 Word 就開資料夾
 #
 # ---------- 旅程 D：公司資料（第 3 頁） ----------
 #   新增：  按「新增公司」→ add_company 〔company_page〕→ 必填檢查（編號、名稱）→ read_settle_day（0 = 月底，1~31 = 日期，其他 = 錯）
