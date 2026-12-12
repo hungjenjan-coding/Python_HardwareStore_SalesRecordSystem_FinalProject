@@ -5,6 +5,7 @@ from app.paths import ui_path
 from app.ui.company_page import CompanyPage
 from app.ui.add_page import AddPage
 from app.ui.search_page import SearchPage
+from app.ui.scaling import ProportionalScaler
 
 
 class MyApp(QMainWindow):
@@ -33,22 +34,20 @@ class MyApp(QMainWindow):
 
     def _fit_to_screen(self):
         """
-        讓視窗在 Windows 顯示比例 150%、200% 時也看得到每個角落。
+        讓畫面跟著視窗大小等比例縮放，Windows 顯示比例 150%、200% 時也看得到每個角落。
 
-        問題：.ui 裡分頁內的元件是用固定座標擺的，視窗又固定 1408×881。
+        問題：.ui 裡分頁內的元件是用固定座標擺的，視窗拉大拉小元件都不會動；
             Windows 調成 200% 時，PyQt 會把整個畫面放大兩倍，螢幕放不下，角落就跑出去了。
         做法：
-            1. 每個分頁的最小尺寸 = 裡面元件佔的範圍，元件就不會被擠掉或切掉
-            2. 整個畫面包進捲動區（QScrollArea），視窗比內容小的時候出現捲軸
-            3. 視窗開啟時，原本的大小放得下就用原本的，放不下就直接最大化
+            1. ProportionalScaler（app/ui/scaling.py）：分頁大小一變，就把每個元件的位置、大小、
+               字體、表格欄寬列高照比例重算。最小縮到原本的一半
+            2. 整個畫面包進捲動區（QScrollArea），視窗比「一半大小」還小的時候出現捲軸
+            3. 視窗開啟時，原本的大小放得下就用原本的，放不下就直接最大化（內容會自動縮小塞進去）
         """
         print('mainwindow.py MyApp._fit_to_screen()')
-        # 1. 分頁最小尺寸：childrenRect() 是「所有子元件合起來的範圍」，右下角再留一點邊
-        margin = 10
-        for i in range(self.mainpage.count()):
-            page = self.mainpage.widget(i)
-            rect = page.childrenRect()
-            page.setMinimumSize(rect.right() + margin, rect.bottom() + margin)
+        # 1. 等比例縮放（一定要存成 self.scaler，不然會被回收）。
+        #    要放在建好分頁之後，記下的才是分頁調整過的位置大小
+        self.scaler = ProportionalScaler(self.mainpage, min_scale=0.5)
 
         # 2. 把原本的中央元件拿出來，放進捲動區，再把捲動區設成新的中央元件
         content = self.takeCentralWidget()
