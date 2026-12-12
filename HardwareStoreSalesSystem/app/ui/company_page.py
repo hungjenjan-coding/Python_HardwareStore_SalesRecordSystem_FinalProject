@@ -41,6 +41,7 @@ PyQt 基本觀念（詳細說明見 b.py 最上面）
 
 import html
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QLineEdit, QMessageBox, QPushButton, QRadioButton, QToolTip
 
@@ -225,13 +226,14 @@ class CompanyPage:
             QMessageBox.warning(self.window, "新增失敗", f"公司編號「{company_id}」已經存在。")
             return
 
-        show_cursor_tip(self.window, f"已新增公司：{company_id} {name}")
         for lineedit in (self.addcompanyID_lineedit, self.addcompanyname_lineedit,
                          self.addcompanylocation_lineedit, self.addcompanypostcode_lineedit):
             lineedit.clear()
         self.settle_lineedit.clear()
         self.settle_radiobutton.setChecked(False)
         self.addcompanyID_lineedit.setFocus()   # 游標回到公司編號，可以接著打下一家
+        # 提示要等到換焦點、放開 Enter 鍵之後才顯示：Qt 的 tooltip 一遇到焦點改變或鍵盤事件就會立刻消失
+        QTimer.singleShot(700, lambda: show_cursor_tip(self.window, f"已新增公司：{company_id} {name}"))
 
     # ---------- 右邊：查詢 / 修改 / 刪除 ----------
 
