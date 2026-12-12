@@ -80,9 +80,16 @@ def read_settle_day(lineedit, radiobutton):
     if text == "":
         return db.MONTH_END
     # isdigit()：字串全部都是數字才是 True，例如 "15" 是、"15號"、"-1" 不是
-    if not text.isdigit() or not 1 <= int(text) <= 31:
+    if not text.isdigit():
         return None
-    return int(text)
+    # 超過 4300 位數的數字、或「²」這種 isdigit() 算數字但 int() 轉不了的字，int() 會丟出 ValueError
+    try:
+        day = int(text)
+    except ValueError:
+        return None
+    if not 1 <= day <= 31:
+        return None
+    return day
 
 
 def show_settle_day(lineedit, radiobutton, settle_day):

@@ -97,17 +97,34 @@ COL_NOTE = 9     # 備註
 INPUT_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, COL_NOTE]
 
 
-def parse_number(text: str, kind: type):
+# 使用者打的數字（尺寸、齒數、數量、單價）最多 9 位數；
+# 金額（數量 × 單價）和稅金是算出來的，上限放寬到 9 位數 × 9 位數，約 10^18。
+# 這樣才不會超過 SQLite 整數的上限（約 9.2×10^18），存檔時程式不會當掉
+MAX_NUMBER = 999_999_999
+MAX_AMOUNT = MAX_NUMBER * MAX_NUMBER
+
+
+def parse_number(text: str, kind: type, limit=MAX_NUMBER):
     """
     把表格裡的文字轉成數字。
-    空白 → None（沒填）；轉不了（如 "abc"）→ 丟出 ValueError，讓呼叫的人跳警告
+    空白 → None（沒填）
+    轉不了（如 "abc"）、太大（超過 limit，預設 MAX_NUMBER）、或是 inf / nan → 丟出 ValueError，
+        錯誤說明放在 ValueError 裡（str(e)），讓呼叫的人跳警告
     例: parse_number("1,200", int) → 1200（逗號會先拿掉）
     """
     print('add_page.py parse_number()')
     text = text.strip().replace(",", "")
     if text == "":
         return None
-    return kind(text)
+    try:
+        value = kind(text)
+    except ValueError:
+        raise ValueError("不是正確的數字")
+    if value != value:   # 只有 nan（not a number）自己不等於自己
+        raise ValueError("不是正確的數字")
+    if abs(value) > limit:   # float("1e999") 會變成 inf，一樣大於上限
+        raise ValueError(f"太大了（最多 {limit:,}）")
+    return value
 
 
 class AddPage:
@@ -389,8 +406,8 @@ class AddPage:
                 continue
             try:
                 parse_number(texts[col], kind)
-            except ValueError:
-                errors.append(f"「{title}」不是正確的數字：{texts[col]}")
+            except ValueError as e:
+                errors.append(f"「{title}」{e}：{texts[col]}")
         for col, title in ((COL_NAME, "品名"), (COL_QTY, "數量"), (COL_PRICE, "單價")):
             if texts[col] == "":
                 errors.append(f"沒有填{title}")
@@ -464,7 +481,7 @@ class AddPage:
             # 每一欄照 ITEM_COLUMNS 的型別轉好，變成 {"item_name": "鋸片", "quantity": 2, ...}
             # （按「新增」時已經檢查過，這裡不會轉失敗）
             values = {attr: table.item(r, col).text() if kind is str
-                      else parse_number(table.item(r, col).text(), kind)
+                      else parse_number(table.item(r, col).text(), kind, MAX_AMOUNT)   # 新增時檢查過了，這裡只擋存不進去的
                       for col, (_title, attr, kind) in enumerate(ITEM_COLUMNS)}
             items.append(Item(**values))  # Item(item_name="鋸片", quantity=2, ...)
 
