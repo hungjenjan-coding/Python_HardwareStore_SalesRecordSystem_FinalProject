@@ -365,6 +365,7 @@ class SearchPage:
         """當公司編號輸入框內容改變時，呼叫 db.get_company 取得 Company 物件並顯示名稱"""
         print('search_page.py SearchPage.on_company_id_changed()')
         company_id = self.company_lineedit_2.text().strip()  # 去除前後空白
+        print(company_id)
         display_text = ""  # 預設顯示文字
         print(company_id)
         if '-' in company_id:  # 有輸入公司編號時向資料庫查詢
