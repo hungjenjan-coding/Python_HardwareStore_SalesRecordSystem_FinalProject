@@ -1,10 +1,11 @@
 """
 note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫誰、一個動作從頭到尾怎麼跑、想改 X 要動哪裡
 
-【這份跟另外三份不一樣】
+【這份跟另外四份不一樣】
     note_ui.py        PyQt6 的函式怎麼用（畫面層）
     note_print.py     python-docx / docxtpl 的函式怎麼用（列印）
     note_database.py  sqlite3 / SQL 怎麼用（資料庫）
+    note_bat.py       .bat / PowerShell / .command 怎麼用（安裝、啟動、更新腳本）
     note_overview.py  （這份）不講函式庫，講「整個程式怎麼分工、資料怎麼流動」。
                       先讀這份，知道要去哪個檔案，再翻對應的小抄查語法。
 
@@ -31,7 +32,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   HardwareStoreSalesSystem/
 #   ├─ main.py              程式入口：python main.py（第 3 節）
 #   ├─ requirements.txt     要安裝的套件：PyQt6、docxtpl、python-docx
-#   ├─ setup.bat / start.bat / update.bat  新電腦安裝 / 雙擊啟動 / 更新（第 8 節、setup_note.md）
+#   ├─ setup.bat / start.bat / update.bat  新電腦安裝 / 雙擊啟動 / 更新（第 8 節、note_bat.py）
 #   ├─ local/               這台電腦自己的資料；.gitignore 不上傳，update.bat 更新時整個保留
 #   │    ├─ shop.db         資料庫檔案（第一次執行時自動建立）
 #   │    ├─ backup/         資料庫自動備份（保留 7 天）
@@ -333,7 +334,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 
 
 # =====================================================================================
-# 9. 四份小抄的閱讀地圖
+# 9. 小抄的閱讀地圖
 # =====================================================================================
 #   遇到的問題                                              去哪看
 #   不知道要改哪個檔案 / 一個動作怎麼跑                      note_overview.py（這份）第 4、7 節
@@ -341,6 +342,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   findChild / connect / lambda / QTableWidget / QDialog    note_ui.py（目錄第 3、4、12、14-B 節）
 #   請款單、地址標籤、Word 模板、A4 排版                      note_print.py
 #   SQL、sqlite3、commit / rollback、改欄位、新增資料表       note_database.py
+#   bat 語法、update.bat / update.ps1 怎麼更新、local/、第一次部署給舅舅   note_bat.py（舅舅看的操作步驟在 ../使用說明.txt）
 #   資料庫函式有哪些、回傳什麼                                note_database.py 第 8 節（UI 看到的版本在 note_ui.py 第 18 節）
 #   錯誤訊息看不懂                                            每份最後一節都有「常見錯誤與解法」表
 #
