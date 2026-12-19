@@ -358,4 +358,4 @@ note_print.py —— app/print.py（請款單、地址標籤列印）的小抄
 # 一張請款單的內容被切掉                           列高是 exact，前期太多放不下                   少印幾期（縮短日期範圍）或把模板字縮小
 # AttributeError: 'NoneType' ... (company.xxx)    get_company 查不到回傳 None                    invoice_data 已經先檢查，自己呼叫時要判斷
 # ValueError: 查不到公司編號 / 沒有任何銷貨單       invoice_data 的正常錯誤                       把 str(e) 顯示給使用者（search_page.py 就是這樣做）
-# 要在 import 時 python app/print.py 失敗           檔案用 from app.xxx import（絕對 import）      在專案根目錄執行 python -m app.print
+# 要在 import 時 python app/print.py 失敗           檔案用 from app.xxx import（絕對 import）      在 HardwareStoreSalesSystem/（main.py 旁邊）執行 python -m app.print

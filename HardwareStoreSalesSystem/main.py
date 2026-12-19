@@ -3,20 +3,25 @@
 # HardwareStoreSalesSystem/
 # ├── main.py
 # ├── requirements.txt
-# ├── start.bat / setup.bat / update.bat   ← 雙擊啟動 / 新電腦安裝 / 更新
+# ├── start.bat / setup.bat / update.bat   ← 雙擊啟動 / 新電腦安裝 / 更新（update.bat 會呼叫 update.ps1）
+# ├── 使用說明.txt             ← 給舅舅看的操作說明
 # ├── local/                   ← 這台電腦自己的資料（不進 git，update.bat 更新時整個保留）
 # │   ├── shop.db              ← 第一次執行時自動建立
 # │   ├── backup/              ← 資料庫備份（app/backup.py，開程式時自動備份，保留 7 天）
 # │   └── local_config.json    ← 本機設定（可有可無，範例見 local_config.example.json）
+# ├── merge/                   ← 合併兩台電腦的 shop.db（合併.bat、merge.py）
+# ├── notes/                   ← 開發用小抄
 # └── app/
 #     ├── assets/              ← 圖片、icon、模板
 #     ├── __init__.py
-#     ├── paths.py
+#     ├── paths.py             ← 所有路徑都從這拿
 #     ├── models.py
 #     ├── database.py
-#     ├── printing/            ← 列印
-#     └── ui/                  ← 每個視窗一組 .py + .ui
-#         └── main_window.py   ← 主視窗（MainWindow）
+#     ├── print.py             ← 請款單、地址標籤
+#     ├── backup.py            ← 開程式時備份資料庫
+#     └── ui/                  ← 三個分頁共用一個 userinterface.ui，每頁一個 .py
+#         ├── mainwindow.py    ← 主視窗（MyApp）
+#         └── add_page.py、search_page.py、company_page.py、source_dialog.py、scaling.py
 
 import os
 import sys

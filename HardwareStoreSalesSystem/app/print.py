@@ -345,7 +345,6 @@ def approve_invoice(company_id):
 # ============================================================
 # 印出地址貼紙
 # ============================================================
-# 需要在main_window按下儲存時在那裏呼叫database.enqueue_label()
 
 LABELS_PER_SHEET = 12
 _BLANK = {"zip_code": "", "address": "", "name": ""}   # 空白標籤（模板不會印「台啟」）

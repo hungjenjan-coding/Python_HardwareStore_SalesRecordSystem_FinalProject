@@ -44,7 +44,7 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #   ├─ update.ps1       更新的真正邏輯（PowerShell；第 10、11 節）
 #   ├─ 使用說明.txt     給舅舅看：哪個 bat 幹嘛、怎麼操作
 #   ├─ setup.command / start.command    macOS 版的 setup.bat / start.bat（第 14 節；舅舅用不到）
-#   ├─ merge/合併.bat   合併兩台電腦的 shop.db（和 start.bat 一樣先找 Python，再跑 merge.py）
+#   ├─ merge/合併.bat   合併兩台電腦的 shop.db（和 start.bat 一樣先找 Python，再跑 merge.py；小抄 note_merge.py）
 #   ├─ local/           這台電腦自己的資料（第 12 節）           ← 不進 git，更新時整個保留
 #   └─ previous/        update 時產生的「上一版完整備份」          ← 不進 git，下次更新會被覆蓋
 #
@@ -346,9 +346,11 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #   3. 這一節補一行說明
 #
 # 【merge/ 不在保留範圍】
-#   merge/ 是「程式」，更新時會被換掉，裡面如果放著 .db（要合併的檔案、合併出來的 shop.db），會被搬進 previous\。
+#   merge/（合併.bat + merge.py，運作方式看 note_merge.py）是「程式」，更新時會被換掉；
+#   裡面如果放著 .db（要合併的兩個檔、合併出來的 shop.db），會被搬進 previous\，外面的 merge\ 會是乾淨的。
 #   → 規則（你要跟舅舅講）：合併完，把新的 shop.db 拿出來放進 local\，之後才能按更新。
-#   → 之後 merge 加介面時，如果想讓工作檔在更新時安全，可以改放 local\merge\。
+#     （merge.py 跑完的提示、merge/合併說明.txt、使用說明.txt 都已經這樣寫）
+#   → 想讓工作檔在更新時也安全：把 merge.py 的工作資料夾改成 local\merge\。
 
 # =====================================================================================
 # 13. 第一次部署到舅舅電腦

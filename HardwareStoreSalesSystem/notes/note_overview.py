@@ -1,11 +1,12 @@
 """
 note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫誰、一個動作從頭到尾怎麼跑、想改 X 要動哪裡
 
-【這份跟另外四份不一樣】
+【這份跟另外五份不一樣】
     note_ui.py        PyQt6 的函式怎麼用（畫面層）
     note_print.py     python-docx / docxtpl 的函式怎麼用（列印）
     note_database.py  sqlite3 / SQL 怎麼用（資料庫）
     note_bat.py       .bat / PowerShell / .command 怎麼用（安裝、啟動、更新腳本）
+    note_merge.py     merge/（合併兩台電腦的 shop.db）怎麼運作
     note_overview.py  （這份）不講函式庫，講「整個程式怎麼分工、資料怎麼流動」。
                       先讀這份，知道要去哪個檔案，再翻對應的小抄查語法。
 
@@ -20,7 +21,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
     6. 專案慣例速查
     7. 「想改 X，要動哪裡」索引（含：同一條規則散在多個檔案）
     8. 周邊：備份、安裝、啟動、怎麼執行
-    9. 四份小抄的閱讀地圖
+    9. 小抄的閱讀地圖
 """
 
 # =====================================================================================
@@ -33,12 +34,13 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   ├─ main.py              程式入口：python main.py（第 3 節）
 #   ├─ requirements.txt     要安裝的套件：PyQt6、docxtpl、python-docx
 #   ├─ setup.bat / start.bat / update.bat  新電腦安裝 / 雙擊啟動 / 更新（第 8 節、note_bat.py）
+#   │                     update.ps1 是 update.bat 呼叫的更新程式；使用說明.txt 是給舅舅看的操作步驟
 #   ├─ local/               這台電腦自己的資料；.gitignore 不上傳，update.bat 更新時整個保留
 #   │    ├─ shop.db         資料庫檔案（第一次執行時自動建立）
 #   │    ├─ backup/         資料庫自動備份（保留 7 天）
 #   │    └─ local_config.json   本機設定（可有可無，例如 Word 輸出資料夾）
 #   ├─ notes/               這幾份小抄
-#   ├─ merge/               合併兩台電腦的 shop.db（還在開發）
+#   ├─ merge/               合併兩台電腦的 shop.db：合併.bat → merge.py（網頁上一題一題選）；小抄 note_merge.py
 #   └─ app/
 #        ├─ assets/         圖片、icon、Word 模板
 #        │    ├─ icon.ico、trash.png、nobgpencil.png      視窗與按鈕的圖
@@ -315,6 +317,9 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   還原：先關掉程式 → 把想要的備份複製到 HardwareStoreSalesSystem/local/ → 改名成 shop.db 蓋掉原本的。
 #   手動備份一次：  python -m app.backup
 #
+# 【更新 update.bat】舅舅要更新時才按：下載 GitHub main 的 zip → 把整個資料夾搬進 previous\ → 放新版 → 把 local\ 複製回來。
+#   他的資料（local\）不會被動；merge\ 會被換掉。細節、失敗還原、怎麼測：note_bat.py。
+#
 # 【新電腦安裝 setup.bat】只要執行一次：
 #   找 Python（先 py -3，再 python）→ 沒有就用 winget 裝 Python 3.12（裝完要關掉視窗再點一次）→ pip install -r requirements.txt
 # 【日常啟動 start.bat】雙擊：
@@ -344,6 +349,8 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   SQL、sqlite3、commit / rollback、改欄位、新增資料表       note_database.py
 #   bat 語法、update.bat / update.ps1 怎麼更新、local/、第一次部署給舅舅   note_bat.py（舅舅看的操作步驟在 ../使用說明.txt）
 #   資料庫函式有哪些、回傳什麼                                note_database.py 第 8 節（UI 看到的版本在 note_ui.py 第 18 節）
+#   合併兩台電腦的資料（merge/）                              note_merge.py（舅舅的操作說明：merge/合併說明.txt）
+#   bat 語法、update.bat 怎麼更新、local/、第一次部署          note_bat.py（舅舅的操作步驟：使用說明.txt）
 #   錯誤訊息看不懂                                            每份最後一節都有「常見錯誤與解法」表
 #
 #   一個建議的讀法：先讀這份第 2～4 節建立整體印象 → 想改某個功能時查第 7 節 → 再翻對應小抄查語法。

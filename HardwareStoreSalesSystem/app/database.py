@@ -1,6 +1,6 @@
 """
 資料庫層：所有跟 SQLite 講話的函式都在這裡，外面的人只要呼叫函式，不用寫 SQL。
-函式清單和用法見 app/函式簽名.py。
+函式清單和用法見 notes/note_database.py 第 8 節。
 
 回傳值的約定（全部函式一致）：
     寫入類（新增 / 修改 / 刪除）回傳字串：
@@ -14,7 +14,9 @@
     order_items.source     這一項是加工還是庫存（SOURCE_PROCESS / SOURCE_STOCK），
                            稅金、運費存 NULL；對應 Item.source，給之後的數據分析用
 
-表結構改了（多了欄位）的話，舊的 shop.db 不會自己變，要刪掉讓 init_db() 重建，或手動 ALTER TABLE。
+表結構改了（多了欄位）的話，舊的 shop.db 不會自己變。
+測試用的 shop.db 可以刪掉讓 init_db() 重建；已經在舅舅電腦上用的不能刪，要另外寫 migration（獨立的新檔案，
+之後才會有）。update.bat 只換程式，不會動 local/shop.db，所以改了表結構不寫 migration，舊資料庫就會對不上。
 
 單獨執行：在 HardwareStoreSalesSystem/ 底下  python -m app.database  → 建表
 """

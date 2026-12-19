@@ -87,7 +87,7 @@ def asset_path(filename):
 def ui_path(filename):
     """
     取得 app/ui/ 裡某個 .ui 檔的絕對路徑。
-    輸入: 檔名，如 "main_window.ui"
+    輸入: 檔名，如 "userinterface.ui"
     輸出: 絕對路徑字串
     """
     print('paths.py ui_path()')
@@ -102,7 +102,7 @@ def ui_path(filename):
 #    資料庫函式   -> app/database.py
 #    class        -> app/models.py（Company / Item / Quote，已經在了）
 #    視窗         -> app/ui/ 底下，每個視窗一組 xxx.py + xxx.ui
-#    列印         -> app/printing/ 底下
+#    列印         -> app/print.py
 #    圖片、icon   -> app/assets/
 #    新增子資料夾時，裡面一定要放一個空的 __init__.py，不然 import 不到。
 #    資料夾和檔名用英文，不要有空格或 -，也不要跟內建套件同名（例如 sqlite3.py）。
@@ -112,7 +112,7 @@ def ui_path(filename):
 #          from models import Company, Item, Quote
 #      新：from app.models import Company, Item, Quote
 #      別的檔案也一樣：from app.database import add_company
-#                      from app.ui.main_window import MainWindow
+#                      from app.ui.mainwindow import MyApp
 #
 # 3. 路徑一律從 paths.py 拿，不要自己寫 "shop.db"、".\\icon.ico" 這種相對路徑
 #    （相對路徑會看「在哪個資料夾執行」，換個地方執行就找不到檔案）
@@ -122,7 +122,7 @@ def ui_path(filename):
 #      舊：UIPATH = ".\\practice.ui"
 #          uic.loadUi(UIPATH, self)
 #      新：from app.paths import ui_path
-#          uic.loadUi(ui_path("main_window.ui"), self)
+#          uic.loadUi(ui_path("userinterface.ui"), self)
 #
 #      舊：ICONPATH = ".\\icon.ico"
 #      新：from app.paths import asset_path

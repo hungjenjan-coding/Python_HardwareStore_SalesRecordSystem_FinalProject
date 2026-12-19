@@ -379,10 +379,12 @@ note_database.py —— app/database.py（資料庫層）的小抄
 # ---- 食譜 C：給 order_items 加一個欄位（例：discount）----
 #   1. 建表：_create_tables 裡 order_items 加   discount INTEGER,
 #   2. 舊資料庫（已有的 shop.db）不會自己多欄位，二選一：
-#        a) 刪掉 shop.db 讓 init_db 重建（會失去資料，只適合測試）
+#        a) 刪掉 shop.db 讓 init_db 重建（會失去資料，只適合測試；舅舅電腦上的絕對不行）
 #        b) 手動跑一次：  ALTER TABLE order_items ADD COLUMN discount INTEGER
 #           （可寫成  sqlite3.connect(DB_PATH).execute("ALTER TABLE ...")  一次性腳本，或用 DB Browser for SQLite）
 #      ⚠ 改 shop.db 之前先備份（app/backup.py 開程式時有自動備份，local/backup/）。
+#      ⚠ 已經部署出去的程式：update.bat 只換程式、不動 local/shop.db，所以改了表結構一定要有 migration
+#        （獨立的新檔案，開程式時自動補欄位；目前還沒有），不然舅舅更新完程式會對不上舊資料庫。
 #   3. models.py：Item.__init__ 加參數 discount=None，放在「最後面」（有預設值的參數要在後面），並 self.discount = discount
 #   4. database.py 三處同步：
 #        _insert_items：欄位清單、VALUES 的 ? 數量、參數 tuple 各加一個
@@ -400,7 +402,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #
 # ---- 食譜 F：測試資料庫函式不想弄髒真實資料 ----
 #   sqlite3.connect(":memory:") 是只存在記憶體的臨時資料庫，關閉就消失，適合隨手試 SQL；
-#   要測 database.py 的函式，可以另外複製一份 shop.db 試，或看專案最外層 archive/edit_backup/testdata/。
+#   要測 database.py 的函式，可以另外複製一份 local/shop.db 試。
 
 
 # =====================================================================================

@@ -778,7 +778,7 @@ def run(folder, ask=ask_in_browser):
     print(f"  {out_path.name}：公司 {stats['companies']} 家、單 {stats['orders']} 張、品項 {stats['items']} 個")
     print(f"  報告：{report.name}")
     print("\n接下來請手動把兩個舊的 .db 移出這個資料夾；")
-    print(f"確認 {OUTPUT_NAME} 沒問題後，再把它放到程式資料夾（main.py 旁邊）取代舊的。")
+    print(f"確認 {OUTPUT_NAME} 沒問題後，再把它放進程式資料夾裡的 local 資料夾，取代舊的 shop.db。")
 
 
 def main():

@@ -182,7 +182,7 @@ cython_debug/
 
 # ===== 本專案自訂 =====
 
-# SQLite 資料庫：每人在自己電腦上用 init_db.py 產生，不上傳
+# SQLite 資料庫：第一次執行程式時自動建立（HardwareStoreSalesSystem/local/shop.db），不上傳
 *.db
 *.db-journal
 *.db-wal
