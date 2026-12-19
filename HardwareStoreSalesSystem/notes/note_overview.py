@@ -25,20 +25,23 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 # =====================================================================================
 # 1. 資料夾地圖
 # =====================================================================================
-# 真正的程式在 HardwareStoreSalesSystem/ 裡面（上一層專案根目錄還有 PyQt6_1、SQLite_1、reference…
-# 等資料夾，看起來是練習與舊版草稿，不屬於現在跑的程式）。
+# 真正的程式在 HardwareStoreSalesSystem/ 裡面（上一層專案根目錄的 archive/ 放練習與舊版草稿，
+# 不屬於現在跑的程式）。
 #
 #   HardwareStoreSalesSystem/
 #   ├─ main.py              程式入口：python main.py（第 3 節）
-#   ├─ shop.db              資料庫檔案（第一次執行時自動建立；.gitignore 不上傳）
 #   ├─ requirements.txt     要安裝的套件：PyQt6、docxtpl、python-docx
-#   ├─ setup.bat / start.bat  新電腦安裝 / 雙擊啟動（第 8 節）
-#   ├─ assets/              圖片、icon、Word 模板
-#   │    ├─ icon.ico、trash.png、nobgpencil.png      視窗與按鈕的圖
-#   │    ├─ 請款單模板.docx、標籤模板.docx            列印用的 Word 模板（用 Word 改版型）
-#   │    └─ backup/                                  資料庫自動備份（保留 7 天）
+#   ├─ setup.bat / start.bat / update.bat  新電腦安裝 / 雙擊啟動 / 更新（第 8 節、setup_note.md）
+#   ├─ local/               這台電腦自己的資料；.gitignore 不上傳，update.bat 更新時整個保留
+#   │    ├─ shop.db         資料庫檔案（第一次執行時自動建立）
+#   │    ├─ backup/         資料庫自動備份（保留 7 天）
+#   │    └─ local_config.json   本機設定（可有可無，例如 Word 輸出資料夾）
 #   ├─ notes/               這幾份小抄
+#   ├─ merge/               合併兩台電腦的 shop.db（還在開發）
 #   └─ app/
+#        ├─ assets/         圖片、icon、Word 模板
+#        │    ├─ icon.ico、trash.png、nobgpencil.png      視窗與按鈕的圖
+#        │    └─ 請款單模板.docx、標籤模板.docx            列印用的 Word 模板（用 Word 改版型）
 #        ├─ paths.py        所有路徑（資料庫、模板、輸出資料夾）都從這拿          ← 最底層，不 import 別人
 #        ├─ models.py       放資料的 class：Company、Item、Quote、AllQuotesCurrentPeriod ← 不 import 別人
 #        ├─ database.py     所有 SQL 都在這；外面只呼叫函式（note_database.py）
@@ -101,7 +104,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #     1. backup_database()        先備份 shop.db（要在動資料庫「之前」；第一次沒有 shop.db 就跳過）
 #     2. init_db()                建 7 張表（已存在就跳過）；品名清單是空的才放預設品名
 #     3. qt_app = QApplication([])  整個程式只建一次，要在任何視窗之前
-#     4. qt_app.setWindowIcon(…)   assets/icon.ico 存在才設
+#     4. qt_app.setWindowIcon(…)   app/assets/icon.ico 存在才設
 #     5. window = MyApp()          建主視窗（下面）
 #     6. window.show()
 #     7. qt_app.exec()             進入事件迴圈：之後程式就「等使用者操作」，每個動作觸發對應函式，直到關視窗
@@ -261,7 +264,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   ● 加一個新頁面
 #       Designer 加分頁 → 新增 app/ui/xxx_page.py，照三步骨架（找元件 / 設定 / 接訊號）→ mainwindow.py 建立並存成 self.xxx
 #   ● 改視窗標題、圖示、縮放行為
-#       標題：mainwindow.py setWindowTitle；圖示：assets/icon.ico（main.py）；縮放 / 捲軸：mainwindow._fit_to_screen
+#       標題：mainwindow.py setWindowTitle；圖示：app/assets/icon.ico（main.py）；縮放 / 捲軸：mainwindow._fit_to_screen
 #   ● 改稅率
 #       ⚠ TAX_RATE = 0.05 定義了兩次：add_page.py（約第 35 行）、search_page.py（約第 86 行），要兩邊一起改。
 #         calc_tax() 也各有一份（內容一樣）。已經存進資料庫的舊單，稅金是「金額」，不會自動變。
@@ -281,11 +284,11 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #       文字：source_dialog.SOURCE_TEXTS；資料庫的值：database.SOURCE_PROCESS / SOURCE_STOCK；
 #       ⚠ order_items.source 有 CHECK (source IN ('加工', '庫存'))，SQLite 不能 ALTER 改 CHECK，要重建表。
 #   ● 改請款單的長相 / 文字
-#       用 Word 開 assets/請款單模板.docx 改（保留 {{ }} 與 {%tr %} 標記）；要多印欄位 → print.build_data 加 key。（note_print.py 食譜 A）
+#       用 Word 開 app/assets/請款單模板.docx 改（保留 {{ }} 與 {%tr %} 標記）；要多印欄位 → print.build_data 加 key。（note_print.py 食譜 A）
 #   ● 改一張 A4 排幾張請款單 / 版面邊界
 #       print.merge_invoices_to_a4、_setup_sheet_table 與 _A4_*、_CELL_* 常數。INVOICES_PER_SHEET 只是給畫面顯示用的數字，改它不會改排版。
 #   ● 改地址標籤
-#       assets/標籤模板.docx；print.print_labels；LABELS_PER_SHEET = 12
+#       app/assets/標籤模板.docx；print.print_labels；LABELS_PER_SHEET = 12
 #   ● 改結算日 / 會計週期怎麼切
 #       print.period_of、_settle_date、split_by_settle_day；畫面端是 company_page.read_settle_day / show_settle_day；
 #       資料庫的限制是 settle_day 0~31。
@@ -306,9 +309,9 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 # 8. 周邊：備份、安裝、啟動、怎麼執行
 # =====================================================================================
 # 【備份 app/backup.py】
-#   每次開程式、動資料庫「之前」，把 shop.db 備份到 assets/backup/shop_20261210_143005.db（檔名是時間），超過 7 天的自動刪掉。
+#   每次開程式、動資料庫「之前」，把 shop.db 備份到 local/backup/shop_20261210_143005.db（檔名是時間），超過 7 天的自動刪掉。
 #   用 sqlite3 自己的 backup 功能，不是直接複製檔案，所以備份一定是完整的。備份失敗不會讓程式打不開，只在終端機印原因。
-#   還原：先關掉程式 → 把想要的備份複製到 HardwareStoreSalesSystem/ → 改名成 shop.db 蓋掉原本的。
+#   還原：先關掉程式 → 把想要的備份複製到 HardwareStoreSalesSystem/local/ → 改名成 shop.db 蓋掉原本的。
 #   手動備份一次：  python -m app.backup
 #
 # 【新電腦安裝 setup.bat】只要執行一次：

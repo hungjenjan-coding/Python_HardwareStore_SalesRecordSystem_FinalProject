@@ -382,7 +382,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #        a) 刪掉 shop.db 讓 init_db 重建（會失去資料，只適合測試）
 #        b) 手動跑一次：  ALTER TABLE order_items ADD COLUMN discount INTEGER
 #           （可寫成  sqlite3.connect(DB_PATH).execute("ALTER TABLE ...")  一次性腳本，或用 DB Browser for SQLite）
-#      ⚠ 改 shop.db 之前先備份（app/backup.py 開程式時有自動備份，assets/backup/）。
+#      ⚠ 改 shop.db 之前先備份（app/backup.py 開程式時有自動備份，local/backup/）。
 #   3. models.py：Item.__init__ 加參數 discount=None，放在「最後面」（有預設值的參數要在後面），並 self.discount = discount
 #   4. database.py 三處同步：
 #        _insert_items：欄位清單、VALUES 的 ? 數量、參數 tuple 各加一個
@@ -395,12 +395,12 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #   3. 只加新表不用刪舊資料庫：CREATE TABLE IF NOT EXISTS 下次開程式會自動建
 #
 # ---- 食譜 E：想暫時看資料庫裡有什麼 ----
-#   python -c "import sqlite3; c=sqlite3.connect('shop.db'); print(c.execute('SELECT * FROM companies').fetchall())"
+#   python -c "import sqlite3; c=sqlite3.connect('local/shop.db'); print(c.execute('SELECT * FROM companies').fetchall())"
 #   （在 HardwareStoreSalesSystem/ 底下執行）；或用免費的 DB Browser for SQLite 直接打開 shop.db 看、改。
 #
 # ---- 食譜 F：測試資料庫函式不想弄髒真實資料 ----
 #   sqlite3.connect(":memory:") 是只存在記憶體的臨時資料庫，關閉就消失，適合隨手試 SQL；
-#   要測 database.py 的函式，可以另外複製一份 shop.db 試，或看 testdata/。
+#   要測 database.py 的函式，可以另外複製一份 shop.db 試，或看專案最外層 archive/edit_backup/testdata/。
 
 
 # =====================================================================================

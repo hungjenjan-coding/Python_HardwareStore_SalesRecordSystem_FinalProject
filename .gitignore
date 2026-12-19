@@ -197,5 +197,5 @@ cython_debug/
 PyQt6_3/
 
 # 本機設定與更新器產生的資料夾（只存在使用者電腦上，不上傳）
-HardwareStoreSalesSystem/local_config.json
+HardwareStoreSalesSystem/local/
 HardwareStoreSalesSystem/previous/

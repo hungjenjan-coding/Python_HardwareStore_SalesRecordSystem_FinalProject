@@ -11,15 +11,25 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # join的作用是連結路徑的字串，並自動判斷連接字元是哪個
 # 因為apple系統是C:xxx/xxx/xx，microsoft是C:xxxx\\xx\\xx\\xx
 
-ASSETS_DIR = os.path.join(BASE_DIR, "assets")
-BACKUP_DIR = os.path.join(ASSETS_DIR, "backup")   # 資料庫備份（app/backup.py 用），資料夾第一次備份時才建
+# 程式本體用的靜態資源（圖片、icon、Word 模板）：app/assets/，進 git，更新時會被新版蓋掉
+ASSETS_DIR = os.path.join(BASE_DIR, "app", "assets")
 UI_DIR = os.path.join(BASE_DIR, "app", "ui")
-DB_PATH = os.path.join(BASE_DIR, "shop.db")
-INVOICE_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "請款單模板.docx")
-LABEL_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "標籤模板.docx")
+INVOICE_TEMPLATE_DIR = os.path.join(ASSETS_DIR, "請款單模板.docx")
+LABEL_TEMPLATE_DIR = os.path.join(ASSETS_DIR, "標籤模板.docx")
+
+# 「這台電腦自己的資料」全部放 local/：資料庫、備份、本機設定。
+# 不進 git；update.bat 更新時整個 local/ 會原封不動留下來。
+# 新增任何使用者自己的資料檔，一律放進 local/，這樣更新器不用改。
+LOCAL_DIR = os.path.join(BASE_DIR, "local")
+DB_PATH = os.path.join(LOCAL_DIR, "shop.db")
+BACKUP_DIR = os.path.join(LOCAL_DIR, "backup")   # 資料庫備份（app/backup.py 用），資料夾第一次備份時才建
+LOCAL_CONFIG_PATH = os.path.join(LOCAL_DIR, "local_config.json")
+
+# sqlite 只會建檔案，不會建資料夾，所以 local/ 要先確保存在
+os.makedirs(LOCAL_DIR, exist_ok=True)
 
 # ============================================================
-# 本機設定檔 local_config.json（放在 BASE_DIR，不進 git，update.bat 更新時會保留）
+# 本機設定檔 local/local_config.json（不進 git，update.bat 更新時會保留）
 # 「只有這台電腦才需要」的設定寫在這裡，不要去改程式碼，不然更新後會被蓋掉。
 # 沒有這個檔、或檔案壞掉，就全部用下面的預設值。範例見 local_config.example.json。
 #
@@ -27,7 +37,6 @@ LABEL_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "標籤模板.docx")
 #   "export_dir"：Word 輸出資料夾。可寫 "~/Desktop"（~ 會換成目前使用者的資料夾，
 #                 所以換電腦、換使用者名稱也不用改），也可寫 %USERPROFILE% 之類的環境變數。
 # ============================================================
-LOCAL_CONFIG_PATH = os.path.join(BASE_DIR, "local_config.json")
 DEFAULT_EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Documents", "HardwareStore匯出")
 
 
@@ -67,7 +76,7 @@ EXPORT_DIR = _resolve_dir(_LOCAL_CONFIG.get("export_dir"), DEFAULT_EXPORT_DIR)
 
 def asset_path(filename):
     """
-    取得 assets/ 裡某個資源檔的絕對路徑。
+    取得 app/assets/ 裡某個資源檔的絕對路徑。
     輸入: 檔名，如 "icon.ico"
     輸出: 絕對路徑字串
     """
@@ -94,7 +103,7 @@ def ui_path(filename):
 #    class        -> app/models.py（Company / Item / Quote，已經在了）
 #    視窗         -> app/ui/ 底下，每個視窗一組 xxx.py + xxx.ui
 #    列印         -> app/printing/ 底下
-#    圖片、icon   -> assets/
+#    圖片、icon   -> app/assets/
 #    新增子資料夾時，裡面一定要放一個空的 __init__.py，不然 import 不到。
 #    資料夾和檔名用英文，不要有空格或 -，也不要跟內建套件同名（例如 sqlite3.py）。
 #

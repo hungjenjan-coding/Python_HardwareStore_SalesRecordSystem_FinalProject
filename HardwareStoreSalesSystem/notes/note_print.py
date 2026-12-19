@@ -325,8 +325,8 @@ note_print.py —— app/print.py（請款單、地址標籤列印）的小抄
 #     - 換紙張尺寸要同時改 _A4_W/_A4_H 與模板（模板本身是 A6）
 #
 # ---- 食譜 C：換一種新的單據（例：出貨單）----
-#   1. 在 Word 做 出貨單模板.docx（用 {{ }}、{%tr for %}），放進 assets/
-#   2. paths.py 加  SHIPPING_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "出貨單模板.docx")
+#   1. 在 Word 做 出貨單模板.docx（用 {{ }}、{%tr for %}），放進 app/assets/
+#   2. paths.py 加  SHIPPING_TEMPLATE_DIR = os.path.join(ASSETS_DIR, "出貨單模板.docx")
 #   3. 新函式：  doc = DocxTemplate(SHIPPING_TEMPLATE_DIR); doc.render(資料dict, autoescape=True); doc.save(輸出路徑)
 #   4. 若要一頁多張，照 merge_invoices_to_a4 的作法（_render_invoice 取元素 → 放進表格格子）
 #

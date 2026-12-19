@@ -76,7 +76,7 @@ from PyQt6.QtWidgets import (
 from app import database as db        # 之後用 db.函式名稱() 呼叫，例如 db.get_quote(1)
 from app.models import Item, Quote
 from app import print as invoice_printer   # print 是內建函式的名字，取別名避免混淆
-from app.paths import asset_path   # asset_path("trash.png") → assets/ 裡圖片的完整路徑
+from app.paths import asset_path   # asset_path("trash.png") → app/assets/ 裡圖片的完整路徑
 from app.ui.source_dialog import (SOURCE_TEXTS, NO_SOURCE_TEXT, needs_source,
                                   source_to_text, text_to_source)
 
@@ -324,7 +324,7 @@ class SearchPage:
         combo.addItem("")  # 空白選項
         combo.addItems(db.get_catalog_items())  # 填入資料庫常用品名
 
-        # 按鈕圖片放在 assets/，用 asset_path 拿完整路徑（.ui 裡只寫檔名，loadUi 會去 app/ui/ 找，找不到）
+        # 按鈕圖片放在 app/assets/，用 asset_path 拿完整路徑（.ui 裡只寫檔名，loadUi 會去 app/ui/ 找，找不到）
         self.trash_pushbutton_2.setIcon(QIcon(asset_path("trash.png")))
         self.pencil_pushbutton.setIcon(QIcon(asset_path("nobgpencil.png")))
 

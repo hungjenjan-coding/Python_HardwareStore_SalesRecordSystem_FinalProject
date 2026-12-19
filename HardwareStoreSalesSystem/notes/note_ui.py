@@ -672,7 +672,7 @@ note_ui.py —— app/ui/ 底下五個檔案的小抄
 #
 # 【app.paths】  from app.paths import asset_path, ui_path
 #   ui_path("檔名.ui")     → .ui 的絕對路徑字串（在 app/ui/ 底下）
-#   asset_path("檔名.png") → assets/ 底下檔案的絕對路徑字串
+#   asset_path("檔名.png") → app/assets/ 底下檔案的絕對路徑字串
 #
 # 【app.models】  from app.models import Company, Item, Quote   （只是放資料的 class，沒有動作）
 #   Company(company_id, name, address, zip_code, settle_day)            # 公司；address/zip_code 沒填給 None

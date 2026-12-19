@@ -18,18 +18,19 @@ chmod +x
 1. 從 GitHub 下載 main 分支的 ZIP（所以「推上 main」= 「下次他按更新就拿到」，沒要更新的東西別推）
 2. 刪掉舊的 previous\，把資料夾裡「所有東西」搬進 previous\（previous 永遠只有上一版，不會巢狀）
 3. 把新版整包放到外面（外面 = 你的最新版）
-4. 把他自己的資料從 previous\ 複製回外面：shop.db（含 -wal/-shm）、local_config.json、assets\backup\
+4. 把他自己的資料（整個 local\：shop.db、backup\、local_config.json）從 previous\ 複製回外面
 5. pip install -r requirements.txt
 中途失敗會自動還原舊版（但舊的 previous 此時已被刪掉）。
 新版 ZIP 裡沒有 update.bat / update.ps1 的話會拒絕更新，避免他之後再也不能更新。
 
 注意：
-- 只有上面第 4 點列的東西會保留。以後如果有新的「使用者自己的資料」放在程式資料夾裡，要加進 update.ps1 最上面的 $KeepFiles / $KeepDirs。
+- 只有 local\ 會保留。以後新增任何「使用者自己的資料」都放進 local\（路徑從 app/paths.py 拿），更新器就不用改。
+- merge\ 不在保留範圍：要合併時，合併完要把產生的 shop.db 拿出來放進 local\ 之後才能按更新（merge\ 裡放的 .db 更新時會被搬進 previous\）。
 - update.bat / update.ps1 要維持純英文（ASCII）；update.bat 要維持 CRLF（.gitattributes 已設定）。
 - 他電腦上若有人手改程式碼，更新後會被蓋掉（舊版在 previous\ 可以對照）。「只有這台電腦才需要」的設定請寫在 local_config.json。
 
 ==================== 本機設定 local_config.json ====================
-放在程式資料夾（main.py 旁邊），不進 git、更新時會保留。沒有這個檔就用預設值。範例見 local_config.example.json。
+放在 local\ 資料夾（local\local_config.json），不進 git、更新時會保留。沒有這個檔就用預設值。範例見 local_config.example.json。
 目前只有一個欄位：
   "export_dir"：Word 輸出資料夾。預設是「文件\HardwareStore匯出」。
                 可寫 "~/Desktop"（~ 會換成目前使用者的資料夾，換電腦、換使用者名稱都不用改），
@@ -40,6 +41,6 @@ chmod +x
 ==================== 第一次部署到舅舅電腦 ====================
 他現在的版本沒有 update.bat，所以第一次要手動：
 1. 先看他現在手改了什麼（目前只知道 Word 輸出改到桌面）
-2. 整個資料夾換成新版，保留他的 shop.db 和 assets\backup\
-3. 在程式資料夾建 local_config.json，內容 {"export_dir": "~/Desktop"}
+2. 整個資料夾換成新版
+3. 把他舊的 shop.db 放進新版的 local\shop.db，舊的 assets\backup\ 放進 local\backup\；再建 local\local_config.json，內容 {"export_dir": "~/Desktop"}
 之後就能用 update.bat 更新。

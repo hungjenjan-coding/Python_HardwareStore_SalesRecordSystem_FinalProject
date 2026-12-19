@@ -2,11 +2,14 @@
 #
 # HardwareStoreSalesSystem/
 # ├── main.py
-# ├── shop.db                  ← 第一次執行時自動建立
 # ├── requirements.txt
-# ├── assets/                  ← 圖片、icon、模板
-# │   └── backup/              ← 資料庫備份（app/backup.py，開程式時自動備份，保留 7 天）
+# ├── start.bat / setup.bat / update.bat   ← 雙擊啟動 / 新電腦安裝 / 更新
+# ├── local/                   ← 這台電腦自己的資料（不進 git，update.bat 更新時整個保留）
+# │   ├── shop.db              ← 第一次執行時自動建立
+# │   ├── backup/              ← 資料庫備份（app/backup.py，開程式時自動備份，保留 7 天）
+# │   └── local_config.json    ← 本機設定（可有可無，範例見 local_config.example.json）
 # └── app/
+#     ├── assets/              ← 圖片、icon、模板
 #     ├── __init__.py
 #     ├── paths.py
 #     ├── models.py

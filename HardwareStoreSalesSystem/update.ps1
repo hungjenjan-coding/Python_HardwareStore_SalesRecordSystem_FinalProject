@@ -8,8 +8,8 @@
 #   3. moves EVERYTHING in the program folder into "previous"
 #      (so "previous" is a full copy of the version before this update)
 #   4. puts the new version in the program folder
-#   5. copies the user's own data back from "previous":
-#        shop.db (and its -wal/-shm files), local_config.json, assets\backup\
+#   5. copies the user's own data back from "previous": the whole "local" folder
+#        (shop.db, backup\, local_config.json - anything the user owns lives there)
 #   6. runs pip install -r requirements.txt
 # If anything fails in steps 3-5, the old version is put back.
 #
@@ -34,10 +34,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # the progress bar makes Invoke-WebRequest very slow
 
-# Files in the program folder that belong to the user, not to the program.
+# Folders in the program folder that belong to the user, not to the program.
 # They are copied back from "previous" after the new version is in place.
-$KeepFiles = @('shop.db', 'shop.db-wal', 'shop.db-shm', 'local_config.json')
-$KeepDirs = @('assets\backup')
+# New user data files must be put inside "local" so nothing here has to change.
+$KeepDirs = @('local')
 
 function Wait-End {
     if (-not $NoPause) { Read-Host 'Press Enter to close this window' | Out-Null }
@@ -58,7 +58,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'main.py'))) {
 
 if (-not $Yes) {
     Write-Host 'This replaces the program with the latest version.'
-    Write-Host 'Your data (shop.db, backups, local_config.json) is kept.'
+    Write-Host 'Your data (the "local" folder: shop.db, backups, settings) is kept.'
     Write-Host 'The current version is saved in the "previous" folder.'
     $answer = Read-Host 'Continue? (Y/N)'
     if ($answer -notmatch '^[Yy]') {
@@ -69,7 +69,7 @@ if (-not $Yes) {
 }
 
 # If the program is still open it holds shop.db, and the files cannot be moved.
-$dbPath = Join-Path $AppDir 'shop.db'
+$dbPath = Join-Path $AppDir 'local\shop.db'
 if (Test-Path -LiteralPath $dbPath) {
     try {
         $fs = [IO.File]::Open($dbPath, 'Open', 'ReadWrite', 'None')
@@ -136,12 +136,6 @@ try {
         }
 
         Write-Host 'Restoring your data...'
-        foreach ($name in $KeepFiles) {
-            $from = Join-Path $prev $name
-            if (Test-Path -LiteralPath $from) {
-                Copy-Item -LiteralPath $from -Destination (Join-Path $AppDir $name) -Force
-            }
-        }
         foreach ($rel in $KeepDirs) {
             $from = Join-Path $prev $rel
             if (Test-Path -LiteralPath $from) {
