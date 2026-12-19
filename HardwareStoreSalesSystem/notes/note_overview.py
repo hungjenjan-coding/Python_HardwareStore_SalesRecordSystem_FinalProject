@@ -99,7 +99,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #
 #   main.py: main()
 #     1. backup_database()        先備份 shop.db（要在動資料庫「之前」；第一次沒有 shop.db 就跳過）
-#     2. init_db()                建 8 張表（已存在就跳過）；品名清單是空的才放預設品名
+#     2. init_db()                建 7 張表（已存在就跳過）；品名清單是空的才放預設品名
 #     3. qt_app = QApplication([])  整個程式只建一次，要在任何視窗之前
 #     4. qt_app.setWindowIcon(…)   assets/icon.ico 存在才設
 #     5. window = MyApp()          建主視窗（下面）
@@ -193,7 +193,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #           每格按 Enter 跳下一格，最後一格 = 按「新增公司」。勾「月底」→ 結算日數字框變灰。
 #   查詢：  右邊編號框 textChanged → search_company → db.get_company → 名稱、地址、郵遞區號、結算日填進下面
 #   修改：  edit_company → db.update_company（編號不能改）。刪除：delete_company → 問確認 → db.delete_company
-#           已有銷貨單 / 收款紀錄 → "IntegrityError" → 說明為什麼不能刪（避免會計資料憑空消失）
+#           已有銷貨單 → "IntegrityError" → 說明為什麼不能刪（避免會計資料憑空消失）
 
 
 # =====================================================================================
@@ -298,7 +298,7 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #       backup.KEEP_DAYS = 7
 #
 # 【目前資料庫有、但畫面還沒有用到的東西】（database.py 已有函式，ui 沒呼叫）
-#   payments 收款表（只有建表，沒有 Python 函式）、add_catalog_item / delete_catalog_item、get_all_companies、
+#   add_catalog_item / delete_catalog_item、get_all_companies、
 #   get_companies_with_quotes、get_settle_day / set_settle_day、set_next_label_cell、print.print_invoice（單張測試用）、approve_invoice。
 
 

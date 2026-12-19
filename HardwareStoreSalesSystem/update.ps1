@@ -1,0 +1,212 @@
+# ============================================================
+# update.ps1 - the real work of update.bat.  Do not double-click this file;
+# double-click update.bat instead.
+#
+# What it does:
+#   1. downloads the latest program (a ZIP from GitHub) to a temp folder
+#   2. deletes the old "previous" folder
+#   3. moves EVERYTHING in the program folder into "previous"
+#      (so "previous" is a full copy of the version before this update)
+#   4. puts the new version in the program folder
+#   5. copies the user's own data back from "previous":
+#        shop.db (and its -wal/-shm files), local_config.json, assets\backup\
+#   6. runs pip install -r requirements.txt
+# If anything fails in steps 3-5, the old version is put back.
+#
+# Keep this file pure ASCII (English only), same reason as start.bat:
+# Windows PowerShell 5.1 reads a script without BOM in the system code page.
+#
+# Test switches (not used by normal double-click):
+#   -ZipPath <file>  use a local zip instead of downloading
+#   -Yes             do not ask for confirmation
+#   -NoPause         do not wait for Enter at the end
+#   -SkipPip         do not run pip
+# ============================================================
+param(
+    [Parameter(Mandatory = $true)][string]$AppDir,
+    [string]$ZipUrl = 'https://github.com/hungjenjan-coding/Python_HardwareStore_SalesRecordSystem_FinalProject/archive/refs/heads/main.zip',
+    [string]$ZipPath = '',
+    [switch]$Yes,
+    [switch]$NoPause,
+    [switch]$SkipPip
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # the progress bar makes Invoke-WebRequest very slow
+
+# Files in the program folder that belong to the user, not to the program.
+# They are copied back from "previous" after the new version is in place.
+$KeepFiles = @('shop.db', 'shop.db-wal', 'shop.db-shm', 'local_config.json')
+$KeepDirs = @('assets\backup')
+
+function Wait-End {
+    if (-not $NoPause) { Read-Host 'Press Enter to close this window' | Out-Null }
+}
+
+function Stop-With([string]$Message, [int]$Code = 1) {
+    Write-Host ''
+    Write-Host $Message -ForegroundColor Red
+    Wait-End
+    exit $Code
+}
+
+# ---------- 0. checks ----------
+$AppDir = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\')
+if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'main.py'))) {
+    Stop-With "main.py was not found in $AppDir. update.bat must stay in the program folder."
+}
+
+if (-not $Yes) {
+    Write-Host 'This replaces the program with the latest version.'
+    Write-Host 'Your data (shop.db, backups, local_config.json) is kept.'
+    Write-Host 'The current version is saved in the "previous" folder.'
+    $answer = Read-Host 'Continue? (Y/N)'
+    if ($answer -notmatch '^[Yy]') {
+        Write-Host 'Cancelled. Nothing was changed.'
+        Wait-End
+        exit 0
+    }
+}
+
+# If the program is still open it holds shop.db, and the files cannot be moved.
+$dbPath = Join-Path $AppDir 'shop.db'
+if (Test-Path -LiteralPath $dbPath) {
+    try {
+        $fs = [IO.File]::Open($dbPath, 'Open', 'ReadWrite', 'None')
+        $fs.Close()
+    }
+    catch {
+        Stop-With 'shop.db is in use. Please close the program first, then run update.bat again.'
+    }
+}
+
+# ---------- main ----------
+$work = Join-Path ([IO.Path]::GetTempPath()) ('hw_update_' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path $work | Out-Null
+
+    # ---------- 1. download and unzip into the temp folder ----------
+    $zip = Join-Path $work 'src.zip'
+    if ($ZipPath) {
+        Write-Host "Using local file $ZipPath"
+        Copy-Item -LiteralPath $ZipPath -Destination $zip
+    }
+    else {
+        Write-Host 'Downloading the latest version...'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $ZipUrl -OutFile $zip -UseBasicParsing
+    }
+
+    Write-Host 'Unpacking...'
+    $extract = Join-Path $work 'x'
+    Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+
+    # The zip holds one top folder (<repo>-main); the program is in its HardwareStoreSalesSystem subfolder.
+    $src = $null
+    foreach ($d in Get-ChildItem -LiteralPath $extract -Directory) {
+        $candidate = Join-Path $d.FullName 'HardwareStoreSalesSystem'
+        if (Test-Path -LiteralPath (Join-Path $candidate 'main.py')) { $src = $candidate; break }
+    }
+    if (-not $src) { throw 'The downloaded file does not look like this program (main.py not found).' }
+
+    # If the new version had no updater, the user could never update again. Refuse.
+    foreach ($must in 'update.bat', 'update.ps1') {
+        if (-not (Test-Path -LiteralPath (Join-Path $src $must))) {
+            throw "The new version has no $must, so updating would remove the updater. Nothing was changed."
+        }
+    }
+
+    # ---------- 2-5. swap the versions ----------
+    $prev = Join-Path $AppDir 'previous'
+    if (Test-Path -LiteralPath $prev) { Remove-Item -LiteralPath $prev -Recurse -Force }
+    New-Item -ItemType Directory -Path $prev | Out-Null
+
+    $phase = 'move'
+    try {
+        Write-Host 'Saving the current version to "previous"...'
+        foreach ($item in Get-ChildItem -LiteralPath $AppDir -Force) {
+            if ($item.Name -eq 'previous') { continue }
+            Move-Item -LiteralPath $item.FullName -Destination $prev
+        }
+
+        Write-Host 'Installing the new version...'
+        $phase = 'copy'
+        foreach ($item in Get-ChildItem -LiteralPath $src -Force) {
+            Copy-Item -LiteralPath $item.FullName -Destination $AppDir -Recurse -Force
+        }
+
+        Write-Host 'Restoring your data...'
+        foreach ($name in $KeepFiles) {
+            $from = Join-Path $prev $name
+            if (Test-Path -LiteralPath $from) {
+                Copy-Item -LiteralPath $from -Destination (Join-Path $AppDir $name) -Force
+            }
+        }
+        foreach ($rel in $KeepDirs) {
+            $from = Join-Path $prev $rel
+            if (Test-Path -LiteralPath $from) {
+                $to = Join-Path $AppDir $rel
+                New-Item -ItemType Directory -Force -Path $to | Out-Null
+                foreach ($item in Get-ChildItem -LiteralPath $from -Force) {
+                    Copy-Item -LiteralPath $item.FullName -Destination $to -Recurse -Force
+                }
+            }
+        }
+    }
+    catch {
+        Write-Host 'Update failed. Putting the old version back...' -ForegroundColor Yellow
+        if ($phase -eq 'copy') {
+            # every original item is already inside "previous"; clear out the half-installed new files
+            foreach ($item in Get-ChildItem -LiteralPath $AppDir -Force) {
+                if ($item.Name -ne 'previous') { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+            }
+        }
+        foreach ($item in Get-ChildItem -LiteralPath $prev -Force) {
+            Move-Item -LiteralPath $item.FullName -Destination $AppDir
+        }
+        Remove-Item -LiteralPath $prev -Recurse -Force
+        throw
+    }
+
+    Write-Host 'Program files updated.' -ForegroundColor Green
+
+    # ---------- 6. packages ----------
+    if (-not $SkipPip) {
+        $req = Join-Path $AppDir 'requirements.txt'
+        $py = $null
+        $ErrorActionPreference = 'Continue'   # native commands write to stderr; do not treat that as an error
+        if (Get-Command py -ErrorAction SilentlyContinue) {
+            & py -3 --version *> $null
+            if ($LASTEXITCODE -eq 0) { $py = @('py', '-3') }
+        }
+        if (-not $py -and (Get-Command python -ErrorAction SilentlyContinue)) {
+            & python --version *> $null
+            if ($LASTEXITCODE -eq 0) { $py = @('python') }
+        }
+        if ($py) {
+            Write-Host 'Checking packages...'
+            $pipArgs = @()
+            if ($py.Count -gt 1) { $pipArgs += $py[1..($py.Count - 1)] }
+            $pipArgs += @('-m', 'pip', 'install', '-r', $req)
+            & $py[0] @pipArgs
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host 'Package install failed. Check the internet connection, then double-click setup.bat.' -ForegroundColor Yellow
+            }
+        }
+        else {
+            Write-Host 'Python was not found. Please double-click setup.bat.' -ForegroundColor Yellow
+        }
+        $ErrorActionPreference = 'Stop'
+    }
+
+    Write-Host ''
+    Write-Host 'Update complete. Double-click start.bat to open the program.' -ForegroundColor Green
+    Write-Host 'The old version is in the "previous" folder (it is replaced at the next update).'
+    Wait-End
+}
+catch {
+    Stop-With ("Update did not finish: " + $_.Exception.Message)
+}
+finally {
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}

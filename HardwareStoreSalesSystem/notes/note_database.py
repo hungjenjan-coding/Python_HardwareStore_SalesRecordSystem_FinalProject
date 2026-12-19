@@ -15,7 +15,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
     2. sqlite3 基本形狀（連線 → 執行 → 提交 → 關閉）
          2-A 骨架   2-B 取得查詢結果   2-C 參數 ?   2-D 交易：commit / rollback   2-E 例外   2-F 外鍵
     3. SQL 語法速查
-    4. 8 張資料表地圖（欄位、關係）
+    4. 7 張資料表地圖（欄位、關係）
     5. 資料列 ↔ 物件（Company(*row)）
     6. 動態組 SQL（可選的條件）
     7. 本檔案反覆出現的寫法（模式）
@@ -176,7 +176,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
 
 
 # =====================================================================================
-# 4. 8 張資料表地圖
+# 4. 7 張資料表地圖
 # =====================================================================================
 #   companies（公司）          company_id(文字主鍵，如 "2-3")、name(必填)、address、zip_code、
 #                              settle_day(0~31，0=月底，預設 0)
@@ -188,14 +188,12 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #   item_catalog（常用品名）    item_name(主鍵)      給下拉選單用
 #   label_queue（待印標籤）     queue_id、company_id(→companies)、created_at、printed_at（NULL = 還沒印）
 #   invoice_queue（待印請款單） queue_id、company_id(→companies)、start_date、end_date、created_at、printed_at
-#   payments（收款紀錄）        payment_id、company_id(→companies)、pay_date、amount(>0)、note
-#                              （目前只建表，還沒有對應的 Python 函式）
 #   settings（雜項設定）        key(主鍵)、value        目前只有 'next_label_cell'（貼紙下一個空格）
 #
 #   關聯圖（箭頭 = 「屬於」，子表的欄位指向父表；父表資料不能在還有子表指著時被刪）：
 #       companies ◄── sales_orders ◄── order_items
 #           ▲   ▲
-#           │   └── label_queue / invoice_queue / payments
+#           │   └── label_queue / invoice_queue
 #   所以「刪除」的順序是 子表 → 父表：品項 → 單頭 → （公司）。
 #
 #   【佇列表的共同做法】printed_at 是 NULL 代表「還在排隊」，印完用 UPDATE 填上時間。
@@ -320,7 +318,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #
 # ---- 連線 / 建表 ----
 #   get_connection()              → sqlite3 連線（已開外鍵），用完要 close()
-#   init_db()                     → None   建 8 張表（已存在就跳過）+ 品名清單是空的就放預設品名。main.py 啟動時呼叫
+#   init_db()                     → None   建 7 張表（已存在就跳過）+ 品名清單是空的就放預設品名。main.py 啟動時呼叫
 #
 # ---- 公司 ----
 #   add_company(Company)                  → "Success" / "IntegrityError"（編號重複、編號或名稱是 None、settle_day 超出 0~31）
@@ -329,7 +327,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #   get_companies_with_quotes(開始=None, 結束=None) → [Company]   該期間有銷貨單的公司
 #   update_company(Company)               → "Success" / "NotFound" / "IntegrityError"   （編號不能改，用來找人）
 #   delete_company(公司編號)               → "Success" / "NotFound" / "IntegrityError"
-#                                            還有銷貨單 / 收款紀錄 → 擋下來（IntegrityError）；兩個佇列會跟著刪（刪失敗會還原）
+#                                            還有銷貨單 → 擋下來（IntegrityError）；兩個佇列會跟著刪（刪失敗會還原）
 #   get_settle_day(公司編號)               → 1~31 / 0(月底) / None（公司不存在）
 #   set_settle_day(公司編號, 1~31 或 0)    → "Success" / "NotFound" / "IntegrityError"
 #
@@ -393,7 +391,6 @@ note_database.py —— app/database.py（資料庫層）的小抄
 #
 # ---- 食譜 D：新增一張表（例：付款功能）----
 #   1. _create_tables 加一段 conn.execute("""CREATE TABLE IF NOT EXISTS ... """)
-#      （payments 表其實已經建好了：只差 add_payment / get_payments / delete_payment 這幾個函式，照食譜 A、B 寫）
 #   2. 有外鍵就寫 FOREIGN KEY ... REFERENCES；子表資料要先刪才能刪父表
 #   3. 只加新表不用刪舊資料庫：CREATE TABLE IF NOT EXISTS 下次開程式會自動建
 #
@@ -414,7 +411,7 @@ note_database.py —— app/database.py（資料庫層）的小抄
 # OperationalError: no such table / no such column    舊 shop.db 沒有新表 / 新欄位                食譜 C：ALTER TABLE 或重建
 # OperationalError: database is locked                有連線沒關（沒 close）或別的程式正開著       一律 try/finally close；關掉 DB Browser
 # IntegrityError（新增公司）                          編號已存在 / 編號或名稱是 None / settle_day 超出  UI 先檢查必填
-# IntegrityError（刪除公司）                          還有銷貨單或收款紀錄指著它                   先刪那些資料（UI 會顯示說明）
+# IntegrityError（刪除公司）                          還有銷貨單指著它                   先刪那些資料（UI 會顯示說明）
 # IntegrityError（刪除單）                            先刪父表（單頭）再刪子表（品項）              順序：品項 → 單頭
 # TypeError: __init__() takes ... positional args     Item(*row) 的 SELECT 欄位數 ≠ 建構子參數     SELECT 欄位、models 參數、INSERT 三處同步
 # 修改 / 刪除後說成功，其實什麼都沒改                  UPDATE/DELETE 找不到列也不報錯               看 cur.rowcount == 0 → "NotFound"

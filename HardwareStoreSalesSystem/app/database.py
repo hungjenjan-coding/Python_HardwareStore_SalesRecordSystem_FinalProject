@@ -13,7 +13,6 @@
     companies.settle_day   每月幾號結算（1~31），0（MONTH_END）代表月底；對應 Company.settle_day
     order_items.source     這一項是加工還是庫存（SOURCE_PROCESS / SOURCE_STOCK），
                            稅金、運費存 NULL；對應 Item.source，給之後的數據分析用
-    payments               收款紀錄（哪家公司、哪天、收了多少），用來算還欠多少
 
 表結構改了（多了欄位）的話，舊的 shop.db 不會自己變，要刪掉讓 init_db() 重建，或手動 ALTER TABLE。
 
@@ -57,7 +56,7 @@ def get_connection():
 
 def init_db():
     """
-    建立專案需要的 8 張表。表已經存在就跳過，所以重複執行也沒關係。
+    建立專案需要的 7 張表。表已經存在就跳過，所以重複執行也沒關係。
     品名清單是空的時候（第一次建表），會順便放入 DEFAULT_CATALOG_ITEMS。
     """
     print('database.py init_db()')
@@ -147,19 +146,6 @@ def _create_tables(conn):
             end_date   TEXT NOT NULL,  -- 'YYYY-MM-DD'
             created_at TEXT NOT NULL,
             printed_at TEXT,
-            FOREIGN KEY (company_id) REFERENCES companies(company_id)
-        )
-    """)
-
-    # 收款紀錄：公司付了多少錢。欠款 = 銷貨單金額總和 - 收款總和
-    # 金額一定是正的；退款或打錯就刪掉那筆紀錄重記
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS payments (
-            payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            company_id TEXT NOT NULL,
-            pay_date   TEXT NOT NULL,  -- 'YYYY-MM-DD'
-            amount     INTEGER NOT NULL CHECK (amount > 0),
-            note       TEXT,
             FOREIGN KEY (company_id) REFERENCES companies(company_id)
         )
     """)
@@ -315,12 +301,12 @@ def update_company(company):
 def delete_company(company_id):
     """
     刪除一家公司。
-    已經有銷貨單或收款紀錄的公司不能刪（外鍵會擋），避免會計資料憑空消失。
+    已經有銷貨單的公司不能刪（外鍵會擋），避免會計資料憑空消失。
     請款單佇列、地址標籤佇列只是列印用的紀錄，會跟著公司一起刪掉，不會擋住
     （不然印過請款單的公司，就算單都刪光了也永遠刪不掉）。
     輸入: 公司編號字串
     輸出: "Success"；編號不存在回傳 "NotFound"；
-          這家公司底下還有銷貨單 / 收款紀錄回傳 "IntegrityError"（佇列也不會被刪）
+          這家公司底下還有銷貨單回傳 "IntegrityError"（佇列也不會被刪）
     """
     print('database.py delete_company()')
     conn = get_connection()
@@ -335,7 +321,7 @@ def delete_company(company_id):
         conn.commit()
         return "Success"
     except (sqlite3.IntegrityError, OverflowError):   # OverflowError：整數超過 SQLite 上限（約 9.2×10^18）
-        # PRAGMA foreign_keys = ON 的效果：還有銷貨單 / 收款紀錄指著這家公司就會進到這裡
+        # PRAGMA foreign_keys = ON 的效果：還有銷貨單指著這家公司就會進到這裡
         conn.rollback()
         return "IntegrityError"
     finally:

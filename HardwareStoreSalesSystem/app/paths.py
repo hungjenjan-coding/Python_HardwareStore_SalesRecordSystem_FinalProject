@@ -1,3 +1,4 @@
+import json
 import os
 
 # 專案最外層（main.py 所在的資料夾）的絕對路徑
@@ -14,12 +15,55 @@ ASSETS_DIR = os.path.join(BASE_DIR, "assets")
 BACKUP_DIR = os.path.join(ASSETS_DIR, "backup")   # 資料庫備份（app/backup.py 用），資料夾第一次備份時才建
 UI_DIR = os.path.join(BASE_DIR, "app", "ui")
 DB_PATH = os.path.join(BASE_DIR, "shop.db")
-EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Documents", "HardwareStore匯出")
 INVOICE_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "請款單模板.docx")
 LABEL_TEMPLATE_DIR = os.path.join(BASE_DIR, "assets", "標籤模板.docx")
 
-# 確保export位置存在
-os.makedirs(EXPORT_DIR, exist_ok=True)
+# ============================================================
+# 本機設定檔 local_config.json（放在 BASE_DIR，不進 git，update.bat 更新時會保留）
+# 「只有這台電腦才需要」的設定寫在這裡，不要去改程式碼，不然更新後會被蓋掉。
+# 沒有這個檔、或檔案壞掉，就全部用下面的預設值。範例見 local_config.example.json。
+#
+# 目前支援的欄位：
+#   "export_dir"：Word 輸出資料夾。可寫 "~/Desktop"（~ 會換成目前使用者的資料夾，
+#                 所以換電腦、換使用者名稱也不用改），也可寫 %USERPROFILE% 之類的環境變數。
+# ============================================================
+LOCAL_CONFIG_PATH = os.path.join(BASE_DIR, "local_config.json")
+DEFAULT_EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Documents", "HardwareStore匯出")
+
+
+def _load_local_config():
+    """讀 local_config.json。輸出: dict；檔案不存在或格式壞掉都回傳空 dict（用預設值）。"""
+    try:
+        with open(LOCAL_CONFIG_PATH, encoding="utf-8-sig") as f:   # utf-8-sig：容許記事本存檔帶的 BOM
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        print("local_config.json 讀取失敗，改用預設值：", e)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _resolve_dir(value, default):
+    """
+    把設定檔裡的資料夾字串變成可用的路徑，並確保資料夾存在。
+    設定值空白、或建不起來（例如換電腦後那個路徑不存在）就退回 default。
+    """
+    if isinstance(value, str) and value.strip():
+        path = os.path.expandvars(os.path.expanduser(value.strip()))
+        try:
+            os.makedirs(path, exist_ok=True)
+            return path
+        except OSError as e:
+            print("local_config.json 的資料夾無法使用，改用預設值：", path, e)
+    os.makedirs(default, exist_ok=True)
+    return default
+
+
+_LOCAL_CONFIG = _load_local_config()
+
+# 確保export位置存在（設定檔沒寫或不能用就用預設的「文件\HardwareStore匯出」）
+EXPORT_DIR = _resolve_dir(_LOCAL_CONFIG.get("export_dir"), DEFAULT_EXPORT_DIR)
 
 def asset_path(filename):
     """

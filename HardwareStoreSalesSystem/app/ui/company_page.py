@@ -13,7 +13,7 @@
         填公司編號 → 按「查詢」（或按 Enter）→ 名稱、地址、郵遞區號、結算日期填進下面
         改下面的欄位 → 按「修改客戶資料」→ 存回資料庫
         按「清除客戶資料」→ 確認後刪掉這家公司
-            （已經有銷貨單或收款紀錄的公司不能刪，資料庫會擋下來，避免會計資料憑空消失）
+            （已經有銷貨單的公司不能刪，資料庫會擋下來，避免會計資料憑空消失）
 
 用到的 .ui 元件名稱（跟組員整理的「使用者介面變數名.pdf」第 3 頁一樣）：
     左邊：addcompanyID_lineedit、addcompanyname_lineedit、addcompanylocation_lineedit、
@@ -306,8 +306,8 @@ class CompanyPage:
         if result == "IntegrityError":
             # 資料庫的外鍵（foreign key）會擋：還有銷貨單指向這家公司，就不能刪
             QMessageBox.warning(self.window, "不能刪除",
-                                f"公司「{company_id}」已經有銷貨單或收款紀錄，不能刪除。\n"
-                                "要刪的話，請先把這家公司的銷貨單（第 2 頁）和收款紀錄都刪掉。")
+                                f"公司「{company_id}」已經有銷貨單，不能刪除。\n"
+                                "要刪的話，請先把這家公司的銷貨單（第 2 頁）都刪掉。")
             return
         if result == "NotFound":
             QMessageBox.warning(self.window, "刪除失敗", "這家公司已經不存在，可能被刪掉了。")
