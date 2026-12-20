@@ -1,6 +1,6 @@
 # ============================================================
-# update.ps1 - the real work of update.bat.  Do not double-click this file;
-# double-click update.bat instead.
+# scripts\update.ps1 - the real work of update.bat.  Do not double-click this file;
+# double-click update.bat (next to main.py) instead.
 #
 # What it does:
 #   1. downloads the latest program (a ZIP from GitHub) to a temp folder
@@ -13,6 +13,8 @@
 #   6. runs pip install -r requirements.txt
 # If anything fails in steps 3-5, the old version is put back.
 #
+# macOS counterpart: notes/update.command (same steps; keep the two in sync).
+#
 # Keep this file pure ASCII (English only), same reason as start.bat:
 # Windows PowerShell 5.1 reads a script without BOM in the system code page.
 #
@@ -21,6 +23,7 @@
 #   -Yes             do not ask for confirmation
 #   -NoPause         do not wait for Enter at the end
 #   -SkipPip         do not run pip
+#   -AllowNoDb       do not ask when local\shop.db is missing
 # ============================================================
 param(
     [Parameter(Mandatory = $true)][string]$AppDir,
@@ -28,7 +31,8 @@ param(
     [string]$ZipPath = '',
     [switch]$Yes,
     [switch]$NoPause,
-    [switch]$SkipPip
+    [switch]$SkipPip,
+    [switch]$AllowNoDb
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,6 +83,21 @@ if (Test-Path -LiteralPath $dbPath) {
         Stop-With 'shop.db is in use. Please close the program first, then run update.bat again.'
     }
 }
+elseif (-not $AllowNoDb) {
+    # The data must be in local\shop.db. If it is somewhere else, the update would leave the new
+    # version with an EMPTY database (the old one stays in "previous" until the next update).
+    Write-Host ''
+    Write-Host 'WARNING: local\shop.db was not found.' -ForegroundColor Yellow
+    Write-Host 'If you have used the program on this computer, your data is somewhere else,'
+    Write-Host 'and after the update the program will start with an EMPTY database.'
+    Write-Host 'If you have never opened the program here, it is safe to continue.'
+    $answer = Read-Host 'Continue anyway? (Y/N)'
+    if ($answer -notmatch '^[Yy]') {
+        Write-Host 'Cancelled. Nothing was changed.'
+        Wait-End
+        exit 0
+    }
+}
 
 # ---------- main ----------
 $work = Join-Path ([IO.Path]::GetTempPath()) ('hw_update_' + [guid]::NewGuid().ToString('N'))
@@ -110,7 +129,7 @@ try {
     if (-not $src) { throw 'The downloaded file does not look like this program (main.py not found).' }
 
     # If the new version had no updater, the user could never update again. Refuse.
-    foreach ($must in 'update.bat', 'update.ps1') {
+    foreach ($must in 'update.bat', 'scripts\update.ps1') {
         if (-not (Test-Path -LiteralPath (Join-Path $src $must))) {
             throw "The new version has no $must, so updating would remove the updater. Nothing was changed."
         }

@@ -5,8 +5,11 @@
 # requirements.txt. After that, use start.command to open the program.
 # (macOS version of setup.bat)
 #
+# NOTE: the .command files are kept in the "scripts" folder (the owner uses Windows).
+# To use them on a Mac, copy them next to main.py first.
+#
 # First time only: make the .command files runnable, in Terminal:
-#   chmod +x setup.command start.command
+#   chmod +x setup.command start.command update.command
 # If macOS says the file is from an unidentified developer:
 #   right-click the file -> Open -> Open.
 # ============================================================
@@ -20,6 +23,14 @@ pause() {
 # Go to the folder this file is in, so requirements.txt is found
 # no matter where the file was double-clicked from.
 cd "$(dirname "$0")" || exit 1
+
+# These files are kept in the "scripts" folder. They only work when copied next to main.py.
+if [ ! -f main.py ]; then
+    echo "This file must be in the same folder as main.py."
+    echo "Copy it next to main.py (not the scripts folder), then double-click it again."
+    pause
+    exit 1
+fi
 
 # ---------- Step 1: find Python 3 ----------
 # Try "python3" first, then plain "python" (must be version 3).

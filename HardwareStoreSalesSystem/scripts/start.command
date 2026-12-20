@@ -3,6 +3,9 @@
 # start.command - double-click this file to open the program.
 # First time on a new Mac: run setup.command first.
 # (macOS version of start.bat)
+#
+# NOTE: the .command files are kept in the "scripts" folder (the owner uses Windows).
+# To use them on a Mac, copy them next to main.py first.
 # ============================================================
 
 pause() {
@@ -14,6 +17,14 @@ pause() {
 # Go to the folder this file is in, so main.py is found
 # no matter where the file was double-clicked from.
 cd "$(dirname "$0")" || exit 1
+
+# These files are kept in the "scripts" folder. They only work when copied next to main.py.
+if [ ! -f main.py ]; then
+    echo "This file must be in the same folder as main.py."
+    echo "Copy it next to main.py (not the scripts folder), then double-click it again."
+    pause
+    exit 1
+fi
 
 # Use the Python that setup.command prepared (.venv).
 PY=".venv/bin/python"

@@ -62,6 +62,7 @@ def _resolve_dir(value, default):
         path = os.path.expandvars(os.path.expanduser(value.strip()))
         try:
             os.makedirs(path, exist_ok=True)
+            print('local_config.json 的資料夾成功使用')
             return path
         except OSError as e:
             print("local_config.json 的資料夾無法使用，改用預設值：", path, e)
