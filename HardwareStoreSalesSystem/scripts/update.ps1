@@ -20,6 +20,7 @@
 #
 # Test switches (not used by normal double-click):
 #   -ZipPath <file>  use a local zip instead of downloading
+#   -ZipUrl <url>    download from this address instead of GitHub
 #   -Yes             do not ask for confirmation
 #   -NoPause         do not wait for Enter at the end
 #   -SkipPip         do not run pip
@@ -36,12 +37,63 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'   # the progress bar makes Invoke-WebRequest very slow
+$ProgressPreference = 'SilentlyContinue'   # PowerShell's own progress bars (Expand-Archive...) are very slow
 
 # Folders in the program folder that belong to the user, not to the program.
 # They are copied back from "previous" after the new version is in place.
 # New user data files must be put inside "local" so nothing here has to change.
 $KeepDirs = @('local')
+
+function Format-Mb([long]$Bytes) {
+    '{0:N1}' -f ($Bytes / 1MB)
+}
+
+# One line that is redrawn in place (`r = back to the start of the line).
+# $Total is -1 when the server does not say how big the file is (GitHub often does not).
+function Show-DownloadProgress([long]$Done, [long]$Total) {
+    if ($Total -gt 0) {
+        $pct = [int][Math]::Min(100, [Math]::Floor(100.0 * $Done / $Total))
+        $filled = [int][Math]::Floor($pct * 30 / 100)
+        $bar = ('#' * $filled) + ('-' * (30 - $filled))
+        $line = '[{0}] {1,3}%  {2} / {3} MB' -f $bar, $pct, (Format-Mb $Done), (Format-Mb $Total)
+    }
+    else {
+        $line = 'Downloaded {0} MB' -f (Format-Mb $Done)
+    }
+    Write-Host ("`r" + $line.PadRight(60)) -NoNewline
+}
+
+# Invoke-WebRequest cannot show progress without becoming very slow, so read the stream ourselves.
+function Save-WithProgress([string]$Url, [string]$OutFile) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $req = [Net.HttpWebRequest]::Create($Url)
+    $req.UserAgent = 'HardwareStoreUpdater'
+    $req.Timeout = 30000            # ms to get the first answer
+    $req.ReadWriteTimeout = 30000   # ms without any data = give up
+    $resp = $req.GetResponse()      # follows redirects (GitHub -> codeload)
+    try {
+        $total = $resp.ContentLength
+        $in = $resp.GetResponseStream()
+        $out = [IO.File]::Create($OutFile)
+        try {
+            $buf = New-Object byte[] 65536
+            $done = [long]0
+            $last = [DateTime]::MinValue
+            while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+                $out.Write($buf, 0, $n)
+                $done += $n
+                if (([DateTime]::Now - $last).TotalMilliseconds -ge 100) {
+                    Show-DownloadProgress $done $total
+                    $last = [DateTime]::Now
+                }
+            }
+            Show-DownloadProgress $done $total
+            Write-Host ''
+        }
+        finally { $out.Close() }
+    }
+    finally { $resp.Close() }
+}
 
 function Wait-End {
     if (-not $NoPause) { Read-Host 'Press Enter to close this window' | Out-Null }
@@ -112,8 +164,8 @@ try {
     }
     else {
         Write-Host 'Downloading the latest version...'
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri $ZipUrl -OutFile $zip -UseBasicParsing
+        try { Save-WithProgress $ZipUrl $zip }
+        catch { throw ('Download failed. Check the internet connection and try again. (' + $_.Exception.Message + ')') }
     }
 
     Write-Host 'Unpacking...'

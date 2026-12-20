@@ -260,7 +260,12 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #   Get-ChildItem … -Directory             只列資料夾
 #   Move-Item / Copy-Item / Remove-Item    搬 / 複製 / 刪；-Recurse 含子資料夾；-Force 覆蓋唯讀、隱藏
 #   New-Item -ItemType Directory -Path $p  建資料夾（| Out-Null 把它的輸出丟掉）
-#   Invoke-WebRequest -Uri … -OutFile …    下載。-UseBasicParsing：不依賴 IE 引擎（舊系統才不會卡）
+#   Invoke-WebRequest -Uri … -OutFile …    下載（簡單版）。-UseBasicParsing：不依賴 IE 引擎。
+#                                          但它顯示進度條會慢到不行，關掉進度條又看不到進度，所以更新器改成：
+#   [Net.HttpWebRequest]::Create($url)     自己開連線 → GetResponse() → GetResponseStream().Read() 一段一段讀，
+#                                          邊讀邊寫檔、邊用  `r（回到行首）重畫同一行：[####------] 35%  0.9 / 2.6 MB
+#                                          （Save-WithProgress；伺服器沒說總大小時只顯示「Downloaded 1.3 MB」，GitHub 常常這樣）
+#                                          Timeout / ReadWriteTimeout 各 30 秒：斷線或卡住不會永遠等下去
 #   Expand-Archive -LiteralPath z -DestinationPath d -Force   解壓縮 zip
 #   [IO.File]::Open($p,'Open','ReadWrite','None')   試著「獨佔」開檔；失敗 = 有別的程式在用 → 判斷程式還開著
 #   Read-Host '提示'                       等使用者輸入一行（按 Enter 也算）
@@ -283,6 +288,8 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #      這會被當成錯誤直接中止。所以 update.ps1 在呼叫它們之前先改成 'Continue'，跑完再改回 'Stop'，
 #      並用 $LASTEXITCODE 判斷成敗。
 #   3. 下載要先 [Net.ServicePointManager]::SecurityProtocol = Tls12，舊版 Windows 預設的協定 GitHub 已不接受。
+#   4. $ProgressPreference = 'SilentlyContinue' 要保留：它是關掉 PowerShell 內建進度條（Expand-Archive 等）用的，
+#      自己畫的下載進度條不受影響。
 
 # =====================================================================================
 # 11. 更新流程細節：搬動順序、保留什麼、失敗還原、測試開關
@@ -311,6 +318,7 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #
 # 【測試開關】（正常雙擊不會用到）
 #   -ZipPath 檔案   不下載，用本機的 zip（zip 裡要有 <任意名>\HardwareStoreSalesSystem\ 的結構）
+#   -ZipUrl 網址    改從這個網址下載（測進度條用：在假資料夾旁開  python -m http.server，慢慢送檔案就看得到）
 #   -Yes            不問 (Y/N)        -NoPause   結束時不等 Enter        -SkipPip   不跑 pip
 #   -AllowNoDb      local\shop.db 不存在時也不問（-Yes 不會跳過那一問，因為它是保護資料用的；Mac 版是 --allow-no-db）
 #   【怎麼測】絕對不要對正式資料夾測。複製一份到別處當「假舅舅電腦」，再執行：
@@ -413,9 +421,9 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #      規則：舊的最外層有哪些 .command，就從新版 scripts/ 複製同名的出來；scripts/ 沒有同名的才用舊的。
 #   3. 「程式還開著嗎」：Mac 沒有 Windows 那種檔案鎖（搬得動，但之後寫入會寫到被搬走的舊檔），
 #      所以用 pgrep + lsof 找「工作資料夾就是這個資料夾的 main.py」。
-#   其他：下載用 curl；解壓縮優先用 ditto（中文檔名才正確），沒有才用 unzip；
+#   其他：下載用 curl -#（自己會畫進度條）；解壓縮優先用 ditto（中文檔名才正確），沒有才用 unzip；
 #         一開始先複製自己到暫存再執行（bash 邊讀邊跑，檔案中途被搬走會出錯）；
-#         測試開關：--zip 檔案  --yes  --no-pause  --skip-pip  --allow-no-db。
+#         測試開關：--zip 檔案  --zip-url 網址  --yes  --no-pause  --skip-pip  --allow-no-db。
 #   ⚠ 沒在真的 Mac 上跑過。我在 Windows 的 Git Bash 用假資料夾測過：缺 scripts/update.command 時拒絕、中途失敗還原、
 #     成功更新、連續更新兩次、.venv 不動、.command 放回外面。
 #     只有 Mac 上才有的 ditto、pgrep、lsof、chmod、中文檔名解壓沒測到；第一次在 Mac 上跑要看著輸出。

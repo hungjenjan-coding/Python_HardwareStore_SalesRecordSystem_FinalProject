@@ -24,6 +24,7 @@
 #
 # Test switches (not used by a normal double-click):
 #   --zip FILE   use a local zip instead of downloading
+#   --zip-url U  download from this address instead of GitHub
 #   --yes        do not ask for confirmation
 #   --no-pause   do not wait for a key at the end
 #   --skip-pip   do not run pip
@@ -48,6 +49,7 @@ ZIP_PATH=""; YES=0; NOPAUSE=0; SKIPPIP=0; ALLOW_NO_DB=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --zip) ZIP_PATH="$2"; shift ;;
+        --zip-url) ZIP_URL="$2"; shift ;;
         --yes) YES=1 ;;
         --no-pause) NOPAUSE=1 ;;
         --skip-pip) SKIPPIP=1 ;;
@@ -118,7 +120,7 @@ if [ -n "$ZIP_PATH" ]; then
     cp "$ZIP_PATH" "$ZIP" || fail "Update did not finish: cannot read $ZIP_PATH"
 else
     echo "Downloading the latest version..."
-    curl -fL --retry 2 -o "$ZIP" "$ZIP_URL" || fail "Update did not finish: download failed. Check the internet connection."
+    curl -fL --retry 2 -# -o "$ZIP" "$ZIP_URL" || fail "Update did not finish: download failed. Check the internet connection."
 fi
 
 echo "Unpacking..."
@@ -128,7 +130,10 @@ mkdir -p "$EXTRACT"
 if command -v ditto >/dev/null 2>&1; then
     ditto -x -k "$ZIP" "$EXTRACT" || fail "Update did not finish: cannot unpack the download."
 else
-    unzip -q "$ZIP" -d "$EXTRACT" || fail "Update did not finish: cannot unpack the download."
+    # -o: never ask about overwriting (a question would wait forever). Exit code 1 only means
+    # "finished with warnings", so only 2 and above are failures.
+    unzip -q -o "$ZIP" -d "$EXTRACT" < /dev/null
+    [ $? -le 1 ] || fail "Update did not finish: cannot unpack the download."
 fi
 
 # The zip holds one top folder (<repo>-main); the program is in its HardwareStoreSalesSystem subfolder.
