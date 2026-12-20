@@ -17,5 +17,5 @@ if errorlevel 1 goto copy_failed
 powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\hw_update.ps1" -AppDir "%~dp0." %* & exit /b
 
 :copy_failed
-echo Could not find scripts\update.ps1 next to update.bat.
+echo Could not find scripts\update.ps1 
 pause

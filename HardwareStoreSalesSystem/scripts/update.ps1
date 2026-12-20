@@ -13,7 +13,7 @@
 #   6. runs pip install -r requirements.txt
 # If anything fails in steps 3-5, the old version is put back.
 #
-# macOS counterpart: notes/update.command (same steps; keep the two in sync).
+# macOS counterpart: scripts/update.command (same steps; keep the two in sync).
 #
 # Keep this file pure ASCII (English only), same reason as start.bat:
 # Windows PowerShell 5.1 reads a script without BOM in the system code page.

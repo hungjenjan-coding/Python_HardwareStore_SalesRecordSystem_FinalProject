@@ -34,12 +34,13 @@ note_overview.py —— 整個專案的「地圖」：檔案放哪、誰呼叫�
 #   ├─ main.py              程式入口：python main.py（第 3 節）
 #   ├─ requirements.txt     要安裝的套件：PyQt6、docxtpl、python-docx
 #   ├─ setup.bat / start.bat / update.bat  新電腦安裝 / 雙擊啟動 / 更新（第 8 節、note_bat.py）
-#   │                     scripts/update.ps1 是 update.bat 呼叫的更新程式；使用說明.txt 是給舅舅看的操作步驟
+#   │                     scripts/ 放 update.ps1（update.bat 呼叫的更新程式）和 macOS 用的 setup / start / update.command
+#   │                     （Mac 要用時複製到 main.py 旁邊）；使用說明.txt 是給舅舅看的操作步驟
 #   ├─ local/               這台電腦自己的資料；.gitignore 不上傳，update.bat 更新時整個保留
 #   │    ├─ shop.db         資料庫檔案（第一次執行時自動建立）
 #   │    ├─ backup/         資料庫自動備份（保留 7 天）
 #   │    └─ local_config.json   本機設定（可有可無，例如 Word 輸出資料夾）
-#   ├─ notes/               這幾份小抄；macOS 用的 setup / start / update.command 也放這裡（Mac 要用時複製到 main.py 旁邊）
+#   ├─ notes/               這幾份小抄
 #   ├─ merge/               合併兩台電腦的 shop.db：合併.bat → merge.py（網頁上一題一題選）；小抄 note_merge.py
 #   └─ app/
 #        ├─ assets/         圖片、icon、Word 模板

@@ -1,6 +1,6 @@
 """
 note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
-    start.bat、setup.bat、update.bat（+ update.ps1）、merge/合併.bat，以及 macOS 的 setup.command、start.command、update.command（三個都放在 notes/）
+    start.bat、setup.bat、update.bat（+ update.ps1）、merge/合併.bat，以及 macOS 的 setup.command、start.command、update.command（三個都放在 scripts/）
 
 【範圍】這幾個腳本用到的 Windows 批次檔（.bat）語法、PowerShell（.ps1）語法、macOS shell（.command）語法，
         加上「更新器怎麼搬資料夾」「local/ 放什麼」「第一次部署給舅舅怎麼做」「出錯怎麼查」。
@@ -44,7 +44,7 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #   ├─ scripts/update.ps1   更新的真正邏輯（PowerShell；第 10、11 節）
 #                         不用跟 main.py 同級：程式資料夾是 update.bat 用 -AppDir 傳進去的，所以只有 update.bat 要在 main.py 旁邊
 #   ├─ 使用說明.txt     給舅舅看：哪個 bat 幹嘛、怎麼操作
-#   ├─ notes/*.command  macOS 版的 setup / start / update（舅舅用 Windows，所以放在 notes/；Mac 要用時複製出來，第 14 節）
+#   ├─ scripts/*.command  macOS 版的 setup / start / update（舅舅用 Windows，所以放在 scripts/；Mac 要用時複製出來，第 14 節）
 #   ├─ merge/合併.bat   合併兩台電腦的 shop.db（和 start.bat 一樣先找 Python，再跑 merge.py；小抄 note_merge.py）
 #   ├─ local/           這台電腦自己的資料（第 12 節）           ← 不進 git，更新時整個保留
 #   └─ previous/        update 時產生的「上一版完整備份」          ← 不進 git，下次更新會被覆蓋
@@ -289,6 +289,10 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 # =====================================================================================
 # 【順序】（update.ps1 裡有同樣的編號註解）
 #   0. 檢查：main.py 在不在（確認 bat 放對資料夾）→ 問 (Y/N) → 試著獨佔 local\shop.db（程式還開著就停）
+#      ⚠ 如果 local\shop.db 根本不存在：警告並再問一次 Continue anyway? (Y/N)，預設不繼續。
+#        原因：資料庫放錯位置（例如第一次部署漏了、合併完留在 merge\）時，更新會把它搬進 previous\ 不放回來，
+#        新版啟動會建一個全新的空資料庫，看起來像資料全沒了；再更新一次 previous\ 被刪，原本那份就永久消失。
+#        全新電腦（從沒開過程式）本來就沒有 shop.db，回答 Y 即可。
 #   1. 下載 zip 到暫存、解壓到暫存；找到 <repo>-main\HardwareStoreSalesSystem\（要有 main.py）
 #      並確認新版有 update.bat、scripts\update.ps1（沒有就拒絕，免得舅舅之後再也不能更新）
 #   2. 刪掉舊的 previous\，建一個新的空的
@@ -308,6 +312,7 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 # 【測試開關】（正常雙擊不會用到）
 #   -ZipPath 檔案   不下載，用本機的 zip（zip 裡要有 <任意名>\HardwareStoreSalesSystem\ 的結構）
 #   -Yes            不問 (Y/N)        -NoPause   結束時不等 Enter        -SkipPip   不跑 pip
+#   -AllowNoDb      local\shop.db 不存在時也不問（-Yes 不會跳過那一問，因為它是保護資料用的；Mac 版是 --allow-no-db）
 #   【怎麼測】絕對不要對正式資料夾測。複製一份到別處當「假舅舅電腦」，再執行：
 #       cmd /c "C:\假資料夾\update.bat -ZipPath C:\x\new.zip -Yes -NoPause -SkipPip"
 #     （cmd 找不到目前資料夾裡的 bat 時，用完整路徑或 .\update.bat）
@@ -361,6 +366,7 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #   2. 關掉程式，把他整個舊資料夾改名備份（例如 HardwareStoreSalesSystem_舊），不要刪
 #   3. 把新版整個資料夾放到原本的位置
 #   4. 建 local\：舊的 shop.db → local\shop.db；舊的 assets\backup\ → local\backup\
+#      （漏了的話，之後按更新會跳「local\shop.db was not found」警告擋你，見第 11 節）
 #   5. 建 local\local_config.json，內容  {"export_dir": "~/Desktop"}
 #   6. 雙擊 start.bat 開開看：資料都在？（公司、查詢頁）；印一張請款單，確認輸出到桌面
 #   7. 把 使用說明.txt 的內容講一遍給他聽
@@ -390,8 +396,8 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #   換行                        .command 要 LF（不要 CRLF），而且要有執行權限（chmod +x）
 #   舅舅用不到 .command；它是給用 Mac 的組員。
 #
-# 【.command 放在 notes/，Mac 要用要自己拿出來】三個檔平常放 notes/，不佔最外層：
-#   notes/setup.command   notes/start.command   notes/update.command
+# 【.command 放在 scripts/，Mac 要用要自己拿出來】三個檔平常放 scripts/，不佔最外層：
+#   scripts/setup.command   scripts/start.command   scripts/update.command
 #   在 Mac 上用的步驟：
 #     1. 把這三個檔「複製」到 main.py 旁邊（跟 setup.bat 同一層，不是 notes/ 裡面）
 #     2. 終端機：chmod +x setup.command start.command update.command
@@ -403,14 +409,14 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 # 【update.command 和 update.bat + update.ps1 的差別】流程一樣（下載 zip → 整個搬進 previous → 放新版 → local 複製回來），
 #   差在 Mac 特有的三件事：
 #   1. 不搬 .venv：setup.command 建的 venv 綁著原本的絕對路徑，搬走就壞了，所以搬動時跳過 .venv（和 previous）。
-#   2. 更新後把 .command 放回 main.py 旁邊：新版的 .command 只在 notes/，不放回去的話，更新完最外層就沒有它們了。
-#      規則：舊的最外層有哪些 .command，就從新版 notes/ 複製同名的出來；notes/ 沒有同名的才用舊的。
+#   2. 更新後把 .command 放回 main.py 旁邊：新版的 .command 只在 scripts/，不放回去的話，更新完最外層就沒有它們了。
+#      規則：舊的最外層有哪些 .command，就從新版 scripts/ 複製同名的出來；scripts/ 沒有同名的才用舊的。
 #   3. 「程式還開著嗎」：Mac 沒有 Windows 那種檔案鎖（搬得動，但之後寫入會寫到被搬走的舊檔），
 #      所以用 pgrep + lsof 找「工作資料夾就是這個資料夾的 main.py」。
 #   其他：下載用 curl；解壓縮優先用 ditto（中文檔名才正確），沒有才用 unzip；
 #         一開始先複製自己到暫存再執行（bash 邊讀邊跑，檔案中途被搬走會出錯）；
-#         測試開關：--zip 檔案  --yes  --no-pause  --skip-pip。
-#   ⚠ 沒在真的 Mac 上跑過。我在 Windows 的 Git Bash 用假資料夾測過：缺 notes/update.command 時拒絕、中途失敗還原、
+#         測試開關：--zip 檔案  --yes  --no-pause  --skip-pip  --allow-no-db。
+#   ⚠ 沒在真的 Mac 上跑過。我在 Windows 的 Git Bash 用假資料夾測過：缺 scripts/update.command 時拒絕、中途失敗還原、
 #     成功更新、連續更新兩次、.venv 不動、.command 放回外面。
 #     只有 Mac 上才有的 ditto、pgrep、lsof、chmod、中文檔名解壓沒測到；第一次在 Mac 上跑要看著輸出。
 #   改了 update.ps1 的流程 → update.command 要同步改（兩邊邏輯一樣，檔頭註解也互相指著對方）。
@@ -447,6 +453,8 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 # goto 找不到標籤 / 指令怪怪的                          bat 是 LF 換行                    轉成 CRLF（第 2 節）
 # Python was not found / 套件沒裝                       新裝的 Python 要新開視窗          關掉視窗，再按一次 setup.bat
 # shop.db is in use. Please close the program first     程式還開著，shop.db 被佔用        關掉程式，再按 update.bat
+# WARNING: local\shop.db was not found.                  資料庫不在 local\ 裡             回答 N，去找 shop.db 在哪、放進 local\；
+#                                                                                       全新電腦才回答 Y
 # Update did not finish: Access to the path … is denied 資料夾裡有檔案被佔用（可能是程式、   關掉相關視窗再試；已自動還原，
 #                                                       開著的資料夾視窗、防毒掃描）        可以安心重按
 # Update did not finish: … (下載相關)                   沒網路 / GitHub 暫時連不上         連上網路再試
@@ -471,8 +479,8 @@ note_bat.py —— 安裝 / 啟動 / 更新 腳本的小抄
 #     而且舅舅電腦裝了更新器之後就不能再搬了：當次更新跑的是他電腦上的舊更新器，它會去新版 zip 的
 #     「舊位置」找 update.ps1，找不到就拒絕更新，只能到現場手動換一次（資料夾結構同理，見下一條）。
 #   □ 在「假舅舅電腦」跑過成功 + 失敗還原（第 11 節）？
-#   □ 改了 update.ps1 的流程 → notes/update.command 有沒有同步？（第 14 節）
-#   □ .command 是 LF 嗎？git 裡是可執行嗎？  檢查：  git ls-files -s notes/*.command  → 要顯示 100755
+#   □ 改了 update.ps1 的流程 → scripts/update.command 有沒有同步？（第 14 節）
+#   □ .command 是 LF 嗎？git 裡是可執行嗎？  檢查：  git ls-files -s scripts/*.command  → 要顯示 100755
 #     （.gitattributes 已設 *.command text eol=lf；新增 .command 要自己 git update-index --chmod=+x）
 #   □ 推上 main？（舅舅下次按更新就拿到；沒要給他的改動先別推）
 #   □ 如果改了 local\ 以外的資料夾結構 → 舅舅電腦上舊的 update.ps1 要能看懂新的 zip：

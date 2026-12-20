@@ -56,6 +56,8 @@
   畫面上的字                                  → 怎麼辦
   ------------------------------------------  ------------------------------------
   shop.db is in use                           → 銷貨系統還開著 → 關掉 → 再按一次
+  WARNING: local\shop.db was not found        → 按 N → 不要繼續 → 拍照給我
+                                                （資料可能放錯地方，繼續的話看起來會像資料全沒了）
   Setup has not been completed yet            → 先點兩下 setup.bat
   Python was not found                        → 先點兩下 setup.bat
   Package install failed                      → 連網路 → 再點一次 setup.bat
